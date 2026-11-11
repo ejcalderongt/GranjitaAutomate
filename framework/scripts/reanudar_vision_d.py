@@ -180,7 +180,7 @@ async def main(directory):
                 if plates[plate]['device_ref'] not in verified:
                     save(directory / f'{run_id}_{plate}_error.json', {'error_type': 'identity_unavailable'})
                     blocked.append(plate)
-                    break
+                    continue
                 try:
                     result = await prepare(client, directory, panda, plates[plate],
                                            rows[plates[plate]['device_ref']],
