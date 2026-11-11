@@ -44,9 +44,17 @@ Run commands from the framework root, using the private report directory:
 .\.venv\Scripts\python.exe -m scripts.validar_vision_v1 --phase D --report runs/<report>
 ```
 
-The production gesture orchestrator continues to use its existing contract.
-Promotion of this diagnostic contract to gesture execution requires a separate
-acceptance decision. The current request prohibits swipes globally.
+For the interrupted 34-plate audit, run
+`python -m scripts.reanudar_vision_d --report runs/<report>`.
+It verifies the saved physical roster and the hashes of the 11 accepted
+captures before resuming at p12. D0 requires TikTok foreground, a visible feed
+with declared confidence above 0.5, and clear incident flags. It can launch
+TikTok from an identified foreground app, within three observations per plate.
+Challenges, a system screen, or a non-feed screen inside TikTok stop the batch
+for operator review. The report retains the preparation actions and usage.
+
+E requires a separate authorization for the resumed run after D passes.
+The authorized maximum for E is one swipe per verified plate, with no retry.
 
 API contract reference:
 https://developers.openai.com/api/docs/guides/structured-outputs

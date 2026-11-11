@@ -1,0 +1,191 @@
+"""Prepare and evaluate the remaining plates from an audited D run."""
+import argparse
+import asyncio
+import json
+import os
+from pathlib import Path
+import re
+from typing import Literal
+from uuid import uuid4
+
+from openai import AsyncOpenAI
+from pydantic import Field
+
+from core.database import Database
+from core.device_map import _derive_ref
+from core.mass_orchestrator import bloquear_granja
+from core.panda_api import PandaClient
+from core.panda_identity import leer_identidad_fisica
+from core.panda_inventory import obtener_inventario
+from core.panda_network import PACKAGE, open_tiktok, plate_route, shell_route
+from core.project_env import load_project_environment
+from core.vision_contract import VisibleUIReport, configuration_digest
+from scripts.validar_vision_v1 import FIELDS, ROOT, digest, inspect, save
+
+THRESHOLD = 0.5
+SCREEN_INSTRUCTION = (
+    'Classify the visible screen as FEED, INICIO_ANDROID (Android launcher), or OTRO. '
+    'Return screen_confidence as your estimated certainty in that classification. '
+    'An invitation, blocking modal, keyboard or active challenge is not a usable feed.'
+)
+
+
+class ScreenReport(VisibleUIReport):
+    screen_state: Literal['FEED', 'INICIO_ANDROID', 'OTRO']
+    screen_confidence: float = Field(ge=0, le=1)
+
+
+def read(path):
+    return json.loads(path.read_text(encoding='ascii'))
+
+
+def focus_package(route):
+    focus = shell_route(route, 'dumpsys window | grep -E "mCurrentFocus=" || true', timeout=5)
+    match = re.search(r'\b([\w.]+)/[\w.$]+', focus)
+    return match[1] if match else None
+
+
+def classify(route, focused, result):
+    parsed = result.get('parsed', {})
+    confidence = parsed.get('screen_confidence', 0)
+    if (focused == PACKAGE and result['verdict'] == 'PASS'
+            and parsed.get('screen_state') == 'FEED'
+            and result['cost_confirmed'] and confidence > THRESHOLD):
+        return 'FEED', confidence
+    home = shell_route(route, 'cmd', 'package', 'resolve-activity', '--brief',
+                       '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME', timeout=5)
+    launcher = home.splitlines()[-1].split('/')[0].strip() if home else None
+    if focused and focused == launcher and '/' in home and parsed.get('screen_state') == 'INICIO_ANDROID':
+        return 'INICIO_ANDROID', confidence
+    return 'OTRO', confidence
+
+
+async def prepare(client, directory, panda, plate, row, variant, run_id):
+    number, serial = row['numero_panda'], row['serial_fisico']
+    host = row['adb_host']
+    server = f'[{host}]' if ':' in host else host
+    route = plate_route({'server': f'{server}:{row["adb_port"]}', 'transporte': row['transporte']})
+    events = []
+    audit = directory / f'{run_id}_{plate["plate"]}_preparation.json'
+    save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
+    for attempt in range(1, 4):
+        if await asyncio.to_thread(leer_identidad_fisica, route) != serial:
+            raise ValueError('Physical identity changed during preparation')
+        focused = await asyncio.to_thread(focus_package, route)
+        # Panda names captures by tile. Use a separate folder for each attempt.
+        panda.screenshots = directory / f'{run_id}_screenshots' / plate['plate'] / str(attempt)
+        image = await panda.capturar_pantalla_dispositivo_async(number)
+        result = await inspect(client, directory, image, f'{run_id}_{plate["plate"]}_i{attempt}',
+                               variant, phase='D', iteration=attempt, screen_schema=ScreenReport,
+                               screen_instruction=SCREEN_INSTRUCTION)
+        result.update(run_id=run_id, device_ref=plate['device_ref'], threshold=THRESHOLD)
+        save(directory / (result['name'] + '.json'), result)
+        state, confidence = await asyncio.to_thread(classify, route, focused, result)
+        parsed = result.get('parsed', {})
+        event = {'attempt': attempt, 'state': state, 'confidence': confidence,
+                 'record': result['name'] + '.json', 'action': 'none',
+                 'self_check': state == 'FEED', 'identity_verified': True}
+        events.append(event)
+        save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
+        if state == 'FEED':
+            return result
+        if (attempt == 3 or not result['contract_valid'] or not result['cost_confirmed']
+                or any(parsed.get(field) is not False for field in FIELDS)
+                or not focused or focused == PACKAGE or focused == 'com.android.systemui'):
+            return None
+        if await asyncio.to_thread(leer_identidad_fisica, route) != serial:
+            raise ValueError('Physical identity changed before navigation')
+        event['action'] = 'open_tiktok'
+        save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
+        await asyncio.to_thread(open_tiktok, route)
+        await asyncio.sleep(2)
+    return None
+
+
+def prior_passes(directory, plates):
+    summary = read(directory / 'D_i3_summary.json')
+    approved = {}
+    for filename in summary['records']:
+        record = read(directory / filename)
+        plate = record['name'].split('_')[1]
+        if record['verdict'] != 'PASS':
+            continue
+        if (record['device_ref'] != plates[plate]['device_ref']
+                or record['contract_sha256'] != configuration_digest()
+                or not record['contract_valid'] or not record['cost_confirmed']
+                or digest(ROOT / record['image']) != record['image_sha256']):
+            raise ValueError('Prior approval could not be verified')
+        approved[plate] = filename
+    if set(approved) != {f'p{i:02}' for i in range(1, 12)}:
+        raise ValueError('Unexpected set of prior approvals')
+    return approved
+
+
+async def main(directory):
+    directory = directory.resolve()
+    if not directory.is_relative_to(ROOT / 'runs') or not directory.is_dir():
+        raise ValueError('Private report directory required')
+    load_project_environment()
+    run_id = 'D_resume_' + uuid4().hex
+    stages = {phase: read(directory / f'{phase}_summary.json') for phase in 'ABC'}
+    if not all(s['pass'] and s['contract_sha256'] == configuration_digest() for s in stages.values()):
+        raise ValueError('A-C must pass with the current contract')
+    inventory = read(directory / 'D_inventory.json')['plates']
+    plates = {plate['plate']: plate for plate in inventory}
+    if len(inventory) != 34 or set(plates) != {f'p{i:02}' for i in range(1, 35)}:
+        raise ValueError('Exactly 34 audited identities required')
+    approved = prior_passes(directory, plates)
+    blocked = []
+    resumed = []
+    with bloquear_granja(ROOT / 'sessions/farm.lock'):
+        _, live, _ = await obtener_inventario(Database())
+        rows = { _derive_ref(row['serial_fisico'], os.environ['PANDA_DEVICE_SALT']): row
+                 for row in live if row['estado'] == 'vinculado'}
+        if len({p['device_ref'] for p in inventory}) != 34 or not all(p['device_ref'] in rows for p in inventory):
+            raise ValueError('The original 34 physical identities could not be verified')
+        bindings = {rows[p['device_ref']]['numero_panda']: rows[p['device_ref']]['serial_fisico'] for p in inventory}
+        panda = PandaClient(expected_identities=bindings)
+        if len(bindings) != 34 or await panda.preparar(list(bindings)):
+            raise ValueError('Panda could not bind the original 34 identities')
+        save(directory / f'{run_id}_precheck.json',
+             {'run_id': run_id, 'A_B_C_pass': True, 'identities_verified': 34,
+              'approved_reused': approved, 'first_pending': 'p12', 'swipes': 0})
+        async with AsyncOpenAI(timeout=45, max_retries=0) as client:
+            for plate in sorted(plates):
+                if plate in approved:
+                    continue
+                resumed.append(plate)
+                try:
+                    result = await prepare(client, directory, panda, plates[plate],
+                                           rows[plates[plate]['device_ref']],
+                                           stages['A']['details']['selected'], run_id)
+                except Exception as exc:
+                    save(directory / f'{run_id}_{plate}_error.json', {'error_type': type(exc).__name__})
+                    result = None
+                if result is None:
+                    blocked.append(plate)
+                    break
+                approved[plate] = result['name'] + '.json'
+    requests = [read(path) for path in directory.glob(f'{run_id}_p*_i*.json')]
+    passed = len(approved) == 34 and all(r['cost_confirmed'] for r in requests)
+    report = {'run_id': run_id, 'status': 'PASS' if passed else 'BLOQUEO_HUMANO',
+              'contract_sha256': configuration_digest(), 'identities_verified': 34,
+              'reused_approvals': 11, 'approved': approved, 'attempted': resumed,
+              'blocked': blocked, 'pending': sorted(set(plates) - set(approved)),
+              'requests': len(requests), 'cost_confirmed': all(r['cost_confirmed'] for r in requests),
+              'estimated_usd': round(sum(r.get('estimated_usd') or 0 for r in requests), 8),
+              'swipes': 0, 'E_authorized': False, 'automation_clean': False,
+              'plates': [{**p, 'identity_verified': True, 'swipe': 0,
+                          'record': approved.get(p['plate']),
+                          'verdict': 'PASS' if p['plate'] in approved
+                          else 'BLOQUEO_HUMANO' if p['plate'] in blocked else 'PENDING'}
+                         for p in inventory]}
+    save(directory / f'{run_id}_summary.json', report)
+    print(json.dumps({k: v for k, v in report.items() if k not in ('plates', 'approved')}))
+    return 0 if passed else 2
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--report', type=Path, required=True)
+    raise SystemExit(asyncio.run(main(parser.parse_args().report)))

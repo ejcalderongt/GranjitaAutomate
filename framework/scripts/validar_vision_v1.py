@@ -62,7 +62,8 @@ def known_cost(usage):
     return round(((values[0] - cached) * .15 + cached * .075 + values[1] * .60) / 1e6, 8)
 
 
-async def inspect(client, directory, image, name, variant, *, phase, iteration=1):
+async def inspect(client, directory, image, name, variant, *, phase, iteration=1,
+                  screen_schema=None, screen_instruction=''):
     if not 1 <= iteration <= 3:
         raise ValueError('Branch iteration limit exceeded')
     target = directory / (name + '.json')
@@ -84,7 +85,9 @@ async def inspect(client, directory, image, name, variant, *, phase, iteration=1
         schema = Baseline
     else:
         prompt_messages = messages(encoded, variant)
-        schema = VisibleUIReport
+        schema = screen_schema or VisibleUIReport
+        if screen_instruction:
+            prompt_messages[-1]['content'][0]['text'] += ' ' + screen_instruction
     payload = dict(model='gpt-4o-mini', max_completion_tokens=1400, messages=prompt_messages,
                    response_format={'type': 'json_schema', 'json_schema': {
                        'name': 'vision_contract_audit', 'strict': True, 'schema': schema.model_json_schema()}})
@@ -115,7 +118,7 @@ async def inspect(client, directory, image, name, variant, *, phase, iteration=1
             record.update(parsed=parsed, contract_valid=valid,
                           verdict='PASS' if valid and all(parsed[f] is False for f in FIELDS) else 'BLOQUEO_CONTRATO')
         else:
-            parsed = validate_response(response)
+            parsed = validate_response(response, schema)
             record.update(parsed=parsed.model_dump(), contract_valid=True, verdict=verdict(parsed))
         record['state'] = 'completed'
     except Exception as exc:

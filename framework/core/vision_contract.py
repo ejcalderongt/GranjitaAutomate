@@ -76,11 +76,11 @@ def configuration_digest():
     return hashlib.sha256(json.dumps(configuration, sort_keys=True).encode('utf-8')).hexdigest()
 
 
-def validate_response(response):
+def validate_response(response, schema=VisibleUIReport):
     choice = response.choices[0]
     if choice.finish_reason != 'stop' or choice.message.refusal:
         raise ValueError('Vision response incomplete or refused')
-    return VisibleUIReport.model_validate_json(choice.message.content)
+    return schema.model_validate_json(choice.message.content)
 
 
 def verdict(report):
