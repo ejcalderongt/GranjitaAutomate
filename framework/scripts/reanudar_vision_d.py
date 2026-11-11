@@ -118,6 +118,23 @@ def prior_passes(directory, plates):
         approved[plate] = filename
     if set(approved) != {f'p{i:02}' for i in range(1, 12)}:
         raise ValueError('Unexpected set of prior approvals')
+    for path in sorted(directory.glob('D_resume_*_summary.json'), key=lambda item: item.stat().st_mtime):
+        resumed = read(path)
+        if resumed['contract_sha256'] != configuration_digest():
+            continue
+        for plate, filename in resumed['approved'].items():
+            if plate in approved:
+                continue
+            record = read(directory / filename)
+            parsed = record.get('parsed', {})
+            if (record['device_ref'] != plates[plate]['device_ref']
+                    or record['contract_sha256'] != configuration_digest()
+                    or record['verdict'] != 'PASS' or not record['contract_valid']
+                    or not record['cost_confirmed'] or parsed.get('screen_state') != 'FEED'
+                    or parsed.get('screen_confidence', 0) <= THRESHOLD
+                    or digest(ROOT / record['image']) != record['image_sha256']):
+                raise ValueError('Resumed approval could not be verified')
+            approved[plate] = filename
     return approved
 
 
@@ -135,26 +152,35 @@ async def main(directory):
     if len(inventory) != 34 or set(plates) != {f'p{i:02}' for i in range(1, 35)}:
         raise ValueError('Exactly 34 audited identities required')
     approved = prior_passes(directory, plates)
+    reused_count = len(approved)
     blocked = []
     resumed = []
     with bloquear_granja(ROOT / 'sessions/farm.lock'):
         _, live, _ = await obtener_inventario(Database())
         rows = { _derive_ref(row['serial_fisico'], os.environ['PANDA_DEVICE_SALT']): row
                  for row in live if row['estado'] == 'vinculado'}
-        if len({p['device_ref'] for p in inventory}) != 34 or not all(p['device_ref'] in rows for p in inventory):
-            raise ValueError('The original 34 physical identities could not be verified')
-        bindings = {rows[p['device_ref']]['numero_panda']: rows[p['device_ref']]['serial_fisico'] for p in inventory}
+        if len({p['device_ref'] for p in inventory}) != 34:
+            raise ValueError('The saved roster contains duplicate identities')
+        available = [p for p in inventory if p['device_ref'] in rows]
+        bindings = {rows[p['device_ref']]['numero_panda']: rows[p['device_ref']]['serial_fisico'] for p in available}
         panda = PandaClient(expected_identities=bindings)
-        if len(bindings) != 34 or await panda.preparar(list(bindings)):
-            raise ValueError('Panda could not bind the original 34 identities')
+        if len(bindings) != len(available):
+            raise ValueError('Panda bindings are ambiguous')
+        failures = await panda.preparar(list(bindings)) if bindings else {}
+        verified = {p['device_ref'] for p in available
+                    if rows[p['device_ref']]['numero_panda'] not in failures}
         save(directory / f'{run_id}_precheck.json',
-             {'run_id': run_id, 'A_B_C_pass': True, 'identities_verified': 34,
-              'approved_reused': approved, 'first_pending': 'p12', 'swipes': 0})
+             {'run_id': run_id, 'A_B_C_pass': True, 'identities_verified': len(verified),
+              'approved_reused': approved, 'first_pending': next(iter(sorted(set(plates) - set(approved))), None), 'swipes': 0})
         async with AsyncOpenAI(timeout=45, max_retries=0) as client:
             for plate in sorted(plates):
                 if plate in approved:
                     continue
                 resumed.append(plate)
+                if plates[plate]['device_ref'] not in verified:
+                    save(directory / f'{run_id}_{plate}_error.json', {'error_type': 'identity_unavailable'})
+                    blocked.append(plate)
+                    break
                 try:
                     result = await prepare(client, directory, panda, plates[plate],
                                            rows[plates[plate]['device_ref']],
@@ -169,13 +195,13 @@ async def main(directory):
     requests = [read(path) for path in directory.glob(f'{run_id}_p*_i*.json')]
     passed = len(approved) == 34 and all(r['cost_confirmed'] for r in requests)
     report = {'run_id': run_id, 'status': 'PASS' if passed else 'BLOQUEO_HUMANO',
-              'contract_sha256': configuration_digest(), 'identities_verified': 34,
-              'reused_approvals': 11, 'approved': approved, 'attempted': resumed,
+              'contract_sha256': configuration_digest(), 'identities_verified': len(verified),
+              'reused_approvals': reused_count, 'approved': approved, 'attempted': resumed,
               'blocked': blocked, 'pending': sorted(set(plates) - set(approved)),
               'requests': len(requests), 'cost_confirmed': all(r['cost_confirmed'] for r in requests),
               'estimated_usd': round(sum(r.get('estimated_usd') or 0 for r in requests), 8),
               'swipes': 0, 'E_authorized': False, 'automation_clean': False,
-              'plates': [{**p, 'identity_verified': True, 'swipe': 0,
+              'plates': [{**p, 'identity_verified': p['device_ref'] in verified, 'swipe': 0,
                           'record': approved.get(p['plate']),
                           'verdict': 'PASS' if p['plate'] in approved
                           else 'BLOQUEO_HUMANO' if p['plate'] in blocked else 'PENDING'}
