@@ -23,15 +23,17 @@ from core.vision_contract import VisibleUIReport, configuration_digest
 from scripts.validar_vision_v1 import FIELDS, ROOT, digest, inspect, save
 
 THRESHOLD = 0.5
+LOAD_WAIT_SECONDS = 5
+MAX_ATTEMPTS = 3
 SCREEN_INSTRUCTION = (
-    'Classify the visible screen as FEED, INICIO_ANDROID (Android launcher), or OTRO. '
+    'Classify the visible screen as FEED, CARGA (visible loading screen or spinner), INICIO_ANDROID (Android launcher), or OTRO. '
     'Return screen_confidence as your estimated certainty in that classification. '
     'An invitation, blocking modal, keyboard or active challenge is not a usable feed.'
 )
 
 
 class ScreenReport(VisibleUIReport):
-    screen_state: Literal['FEED', 'INICIO_ANDROID', 'OTRO']
+    screen_state: Literal['FEED', 'CARGA', 'INICIO_ANDROID', 'OTRO']
     screen_confidence: float = Field(ge=0, le=1)
 
 
@@ -52,6 +54,11 @@ def classify(route, focused, result):
             and parsed.get('screen_state') == 'FEED'
             and result['cost_confirmed'] and confidence > THRESHOLD):
         return 'FEED', confidence
+    if (result['contract_valid'] and result['cost_confirmed']
+            and all(parsed.get(field) is False for field in FIELDS)
+            and parsed.get('screen_state') == 'CARGA'
+            and parsed.get('feed_visible') is False and confidence > THRESHOLD):
+        return 'CARGA', confidence
     home = shell_route(route, 'cmd', 'package', 'resolve-activity', '--brief',
                        '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME', timeout=5)
     launcher = home.splitlines()[-1].split('/')[0].strip() if home else None
@@ -68,7 +75,7 @@ async def prepare(client, directory, panda, plate, row, variant, run_id):
     events = []
     audit = directory / f'{run_id}_{plate["plate"]}_preparation.json'
     save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
-    for attempt in range(1, 4):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         if await asyncio.to_thread(leer_identidad_fisica, route) != serial:
             raise ValueError('Physical identity changed during preparation')
         focused = await asyncio.to_thread(focus_package, route)
@@ -89,7 +96,17 @@ async def prepare(client, directory, panda, plate, row, variant, run_id):
         save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
         if state == 'FEED':
             return result
-        if (attempt == 3 or not result['contract_valid'] or not result['cost_confirmed']
+        if state == 'CARGA':
+            event['action'] = 'wait_and_recapture' if attempt < MAX_ATTEMPTS else 'none'
+            event['wait_seconds'] = LOAD_WAIT_SECONDS if attempt < MAX_ATTEMPTS else 0
+            if attempt == MAX_ATTEMPTS:
+                event['terminal_status'] = 'NO_VERIFICABLE'
+            save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
+            if attempt == MAX_ATTEMPTS:
+                return None
+            await asyncio.sleep(LOAD_WAIT_SECONDS)
+            continue
+        if (attempt == MAX_ATTEMPTS or not result['contract_valid'] or not result['cost_confirmed']
                 or any(parsed.get(field) is not False for field in FIELDS)
                 or not focused or focused == PACKAGE or focused == 'com.android.systemui'):
             return None

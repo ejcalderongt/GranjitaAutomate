@@ -58,3 +58,11 @@ The authorized maximum for E is one swipe per verified plate, with no retry.
 
 API contract reference:
 https://developers.openai.com/api/docs/guides/structured-outputs
+
+### D0+ loading screens
+
+A visible loading screen is classified as CARGA. With a valid response,
+confirmed usage, positive screen confidence above the admission threshold,
+and all three incident flags false, D0 waits five seconds and recaptures.
+The three-capture limit includes the initial observation. Persistent loading
+is recorded as NO_VERIFICABLE and stops D. No gestures are sent.
