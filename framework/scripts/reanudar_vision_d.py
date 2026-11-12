@@ -67,7 +67,7 @@ def classify(route, focused, result):
     return 'OTRO', confidence
 
 
-async def prepare(client, directory, panda, plate, row, variant, run_id):
+async def prepare(client, directory, panda, plate, row, variant, run_id, *, extended_loading=False):
     number, serial = row['numero_panda'], row['serial_fisico']
     host = row['adb_host']
     server = f'[{host}]' if ':' in host else host
@@ -76,6 +76,8 @@ async def prepare(client, directory, panda, plate, row, variant, run_id):
     audit = directory / f'{run_id}_{plate["plate"]}_preparation.json'
     save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        if extended_loading:
+            await asyncio.sleep(10)
         if await asyncio.to_thread(leer_identidad_fisica, route) != serial:
             raise ValueError('Physical identity changed during preparation')
         focused = await asyncio.to_thread(focus_package, route)
@@ -91,20 +93,23 @@ async def prepare(client, directory, panda, plate, row, variant, run_id):
         parsed = result.get('parsed', {})
         event = {'attempt': attempt, 'state': state, 'confidence': confidence,
                  'record': result['name'] + '.json', 'action': 'none',
-                 'self_check': state == 'FEED', 'identity_verified': True}
+                 'self_check': state == 'FEED', 'identity_verified': True,
+                 'wait_before_capture_seconds': 10 if extended_loading else 0}
         events.append(event)
         save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
         if state == 'FEED':
             return result
         if state == 'CARGA':
             event['action'] = 'wait_and_recapture' if attempt < MAX_ATTEMPTS else 'none'
-            event['wait_seconds'] = LOAD_WAIT_SECONDS if attempt < MAX_ATTEMPTS else 0
+            event['wait_seconds'] = (10 if extended_loading else LOAD_WAIT_SECONDS) if attempt < MAX_ATTEMPTS else 0
             if attempt == MAX_ATTEMPTS:
-                event['terminal_status'] = 'NO_VERIFICABLE'
+                event['terminal_status'] = ('NO_VERIFICABLE_PERSISTENTE' if extended_loading
+                                            else 'NO_VERIFICABLE')
             save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
             if attempt == MAX_ATTEMPTS:
                 return None
-            await asyncio.sleep(LOAD_WAIT_SECONDS)
+            if not extended_loading:
+                await asyncio.sleep(LOAD_WAIT_SECONDS)
             continue
         if (attempt == MAX_ATTEMPTS or not result['contract_valid'] or not result['cost_confirmed']
                 or any(parsed.get(field) is not False for field in FIELDS)
@@ -155,7 +160,7 @@ def prior_passes(directory, plates):
     return approved
 
 
-async def main(directory):
+async def main(directory, *, finish_pending=False):
     directory = directory.resolve()
     if not directory.is_relative_to(ROOT / 'runs') or not directory.is_dir():
         raise ValueError('Private report directory required')
@@ -191,7 +196,7 @@ async def main(directory):
               'approved_reused': approved, 'first_pending': next(iter(sorted(set(plates) - set(approved))), None), 'swipes': 0})
         async with AsyncOpenAI(timeout=45, max_retries=0) as client:
             for plate in sorted(plates):
-                if plate in approved:
+                if plate in approved or (finish_pending and plate not in {'p31', 'p32', 'p33', 'p34'}):
                     continue
                 resumed.append(plate)
                 if plates[plate]['device_ref'] not in verified:
@@ -201,12 +206,15 @@ async def main(directory):
                 try:
                     result = await prepare(client, directory, panda, plates[plate],
                                            rows[plates[plate]['device_ref']],
-                                           stages['A']['details']['selected'], run_id)
+                                           stages['A']['details']['selected'], run_id,
+                                           extended_loading=finish_pending and plate == 'p31')
                 except Exception as exc:
                     save(directory / f'{run_id}_{plate}_error.json', {'error_type': type(exc).__name__})
                     result = None
                 if result is None:
                     blocked.append(plate)
+                    if finish_pending:
+                        continue
                     break
                 approved[plate] = result['name'] + '.json'
     requests = [read(path) for path in directory.glob(f'{run_id}_p*_i*.json')]
@@ -231,4 +239,6 @@ async def main(directory):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report', type=Path, required=True)
-    raise SystemExit(asyncio.run(main(parser.parse_args().report)))
+    parser.add_argument('--finish-pending', action='store_true')
+    args = parser.parse_args()
+    raise SystemExit(asyncio.run(main(args.report, finish_pending=args.finish_pending)))

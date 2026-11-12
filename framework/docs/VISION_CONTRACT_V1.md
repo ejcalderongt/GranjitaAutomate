@@ -66,3 +66,8 @@ confirmed usage, positive screen confidence above the admission threshold,
 and all three incident flags false, D0 waits five seconds and recaptures.
 The three-capture limit includes the initial observation. Persistent loading
 is recorded as NO_VERIFICABLE and stops D. No gestures are sent.
+
+For the pending p31-p34 pass, p31 waits ten seconds before each of up to
+three captures. Persistent loading is marked NO_VERIFICABLE_PERSISTENTE.
+The remaining plates use standard D0+. A failed plate is recorded before
+continuing to the next identity. No gestures are sent.
