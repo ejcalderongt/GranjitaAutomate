@@ -74,3 +74,17 @@ E-6. **Suite en verde.** La suite cubre la UI y las acciones expuestas.
 E-7. **Sin regresiones.** El flujo sin UI sigue intacto. La UI es un envoltorio del flujo, no una reimplementacion.
 
 E-8. **Encaje con el objetivo final.** La UI sirve al objetivo declarado del laboratorio controlado con flujos validados sobre dispositivos fisicos, red residencial, integracion con modelo de vision y escalado por etapas.
+
+## Arranque de Windows
+
+La tarea GranjitaAutomateTiktok ejecuta scripts/start_granjita.ps1 al
+iniciar sesion en la cuenta del operador. Arranca Panda si falta y su
+ejecutable esta en la ruta de instalacion de Windows. El panel escucha
+solo en http://127.0.0.1:8765. El acceso directo ejecuta el mismo script
+con -OpenPanel y espera a que el panel responda antes de abrirlo.
+
+El proceso del panel intenta recuperar en segundo plano los destinos ADB
+TCP configurados. Hace hasta seis comprobaciones, separadas por diez
+segundos si quedan rutas o servidores pendientes. Los resultados agregados
+se guardan en runs/granjita_startup.log. Los equipos USB requieren que
+Android y el servidor ADB los detecten. El arranque no inicia ciclos.
