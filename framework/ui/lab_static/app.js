@@ -89,3 +89,96 @@ for (const action of ['verify', 'stop']) {
 $('advanced').addEventListener('toggle', refresh);
 refresh();
 setInterval(refresh, 3000);
+
+
+let health = {devices: [], limit: 5};
+let selectedPlate = null;
+const reconnectionActive = d => d.connection === 'RECONECTANDO' ||
+    (d.network === 'SIN_INTERNET' && d.attempts > 0 && !d.persistent);
+const healthLabels = {
+    CONECTADA: 'Conectada', DESCONECTADA: 'Desconectada',
+    RECONECTANDO: 'Reconectando', DESCONOCIDA: 'Desconocida',
+    CON_INTERNET: 'Con internet', SIN_INTERNET: 'Sin internet',
+    DESCONOCIDO: 'Desconocido', ASOCIADA: 'Asociada',
+    PLACA_AUSENTE: 'Placa ausente', NO_ASOCIADA: 'Sin verificar'
+};
+function healthPriority(d) {
+    if (d.persistent || d.network === 'SIN_INTERNET') return 0;
+    if (d.slow || reconnectionActive(d) || d.connection === 'DESCONECTADA' && d.association !== 'PLACA_AUSENTE') return 1;
+    if (d.connection === 'CONECTADA' && d.network === 'CON_INTERNET') return 2;
+    return 3;
+}
+function renderHealth() {
+    const rows = health.devices;
+    const count = predicate => rows.filter(predicate).length;
+    $('health-summary').textContent = health.error
+        ? 'Inventario temporalmente sin confirmar: ' + health.error.replaceAll('_', ' ').toLowerCase()
+        : !health.checked_at ? 'Esperando el inventario en vivo.'
+        : count(d => d.connection === 'CONECTADA') + ' conectadas · '
+          + count(d => d.network === 'SIN_INTERNET') + ' sin internet · '
+          + count(d => d.association === 'PLACA_AUSENTE') + ' ausentes · '
+          + count(reconnectionActive) + ' en recuperación';
+    const filter = $('health-filter').value;
+    const visible = rows.filter(d => filter === 'all' ||
+        filter === 'issues' && (healthPriority(d) < 2 || d.association === 'PLACA_AUSENTE') ||
+        filter === 'internet' && d.network === 'SIN_INTERNET' ||
+        filter === 'absent' && d.association === 'PLACA_AUSENTE');
+    visible.sort((a, b) => healthPriority(a) - healthPriority(b) || a.alias.localeCompare(b.alias));
+    $('health-rows').replaceChildren(...visible.map(d => {
+        const tr = document.createElement('tr');
+        tr.dataset.health = healthPriority(d);
+        for (const value of [d.alias + ' · ' + (d.tile || d.id),
+            '🔌 ' + healthLabels[d.connection] + (d.persistent ? ' · Fallo persistente' : ''),
+            '🌐 ' + (d.slow ? 'Internet lento' : d.probe === 'ping_ok' && d.network === 'CON_INTERNET' ? 'Con internet (ping)' : healthLabels[d.network]),
+            healthLabels[d.association], date(d.last_seen), d.attempts + '/' + health.limit]) {
+            const td = tr.insertCell();
+            td.textContent = value;
+        }
+        const controls = tr.insertCell();
+        const retry = document.createElement('button');
+        retry.textContent = 'Reintentar ahora';
+        retry.disabled = !d.registered || d.connection === 'CONECTADA' && d.network === 'CON_INTERNET';
+        retry.onclick = async () => {
+            retry.disabled = true;
+            try {
+                const res = await fetch('/api/device-health/' + encodeURIComponent(d.id) + '/retry',
+                    {method: 'POST', headers: {'X-Lab-Action': 'reconnect'}});
+                if (!res.ok) throw Error('No se pudo programar el reintento.');
+                $('health-detail').hidden = false;
+                $('health-detail').textContent = 'Reintento solicitado para ' + d.alias;
+            } catch (err) { $('error').textContent = err.message; }
+            finally { retry.disabled = false; }
+        };
+        const detail = document.createElement('button');
+        detail.className = 'secondary';
+        detail.textContent = 'Ver detalle';
+        detail.onclick = () => { selectedPlate = d.id; renderHealthDetail(); };
+        controls.append(retry, detail);
+        return tr;
+    }));
+    renderHealthDetail();
+}
+function renderHealthDetail() {
+    const d = health.devices.find(row => row.id === selectedPlate);
+    if (!d) return;
+    $('health-detail').hidden = false;
+    $('health-detail').textContent = [
+        d.alias + ' · ' + d.id,
+        'Motivo: ' + d.reason,
+        ...d.history.slice().reverse().map(h =>
+            date(h.timestamp) + ' | ' + h.attempt + '/' + health.limit + ' | ' +
+            h.result + ' | ' + h.reason + ' | ' + h.duration_ms + ' ms')
+    ].join('\n');
+}
+async function refreshHealth() {
+    try {
+        health = await api('/api/device-health');
+        renderHealth();
+    } catch {
+        $('health-summary').textContent = 'Sin respuesta del panel. Los datos visibles pueden estar desactualizados.';
+    } finally {
+        setTimeout(refreshHealth, 3000);
+    }
+}
+$('health-filter').addEventListener('change', renderHealth);
+refreshHealth();

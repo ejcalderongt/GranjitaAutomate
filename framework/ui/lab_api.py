@@ -40,10 +40,11 @@ def safe_evidence(path):
             'decision': decision, 'verdicts': verdicts}
 
 
-def create_app(root=ROOT, checker=None):
+def create_app(root=ROOT, checker=None, *, device_health=None):
     root = Path(root).resolve()
     state = {'status': 'idle', 'reason': 'Ready for synthetic checks', 'last_check': None}
     task = None
+    health_wake = asyncio.Event()
 
     async def synthetic_check():
         fixture = load_synthetic_fixture(ROOT / 'tests/fixtures/farm_stage3.json')
@@ -62,9 +63,24 @@ def create_app(root=ROOT, checker=None):
         except Exception:
             state.update(status='failed', reason='Synthetic check failed')
 
+    async def monitor():
+        while True:
+            await asyncio.to_thread(device_health.scan)
+            try:
+                await asyncio.wait_for(health_wake.wait(), device_health.next_delay())
+            except asyncio.TimeoutError:
+                pass
+            health_wake.clear()
+
     @asynccontextmanager
     async def lifespan(app):
-        yield
+        worker = asyncio.create_task(monitor()) if device_health else None
+        try:
+            yield
+        finally:
+            if worker:
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
         if task and not task.done():
             task.cancel()
             await task
@@ -114,6 +130,19 @@ def create_app(root=ROOT, checker=None):
                 'inventory': inventory, 'inventory_status': inventory_status,
                 'dashboard': dashboard,
                 'allowed_actions': ['verify', 'stop'], 'real_execution_authorized': False}
+
+    @app.get('/api/device-health')
+    async def health():
+        return device_health.snapshot() if device_health else {'devices': [], 'limit': 5}
+
+    @app.post('/api/device-health/{ref}/retry')
+    async def retry_device(ref: str, request: Request):
+        if request.headers.get('X-Lab-Action') != 'reconnect':
+            raise HTTPException(403)
+        if not device_health or not device_health.retry(ref):
+            raise HTTPException(404)
+        health_wake.set()
+        return {'queued': True}
 
     @app.get('/api/evidence')
     async def evidence_list():

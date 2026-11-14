@@ -88,3 +88,34 @@ TCP configurados. Hace hasta seis comprobaciones, separadas por diez
 segundos si quedan rutas o servidores pendientes. Los resultados agregados
 se guardan en runs/granjita_startup.log. Los equipos USB requieren que
 Android y el servidor ADB los detecten. El arranque no inicia ciclos.
+
+## Monitor de placas
+
+La tarea GranjitaAutomateTiktok activa el monitor. El arranque manual
+con ui.lab_api conserva el modo sintetico. El monitor consulta Panda y ADB
+al arrancar y cada 60 segundos, o antes cuando vence un reintento. La interfaz
+consulta el resultado cada 3 segundos sin repetir el escaneo de hardware.
+
+Los tres estados son independientes. Una placa asociada puede responder por
+ADB y fallar la prueba de internet. Una placa conocida ausente se conserva
+en el inventario local. Si no puede verificarse el inventario, la vista marca
+los estados como desconocidos hasta el siguiente escaneo.
+
+Se prueban hasta cuatro placas en paralelo. La prueba desde Android usa HTTPS
+a ipv4.icanhazip.com (curl con 5 s de limite), o ping si no existe curl. Dos
+fallos consecutivos con identidad ADB verificada marcan Sin internet. El ping
+confirma conectividad basica; HTTPS lento se marca a partir de 2,5 segundos
+de comprobacion total. Una prueba fallida no acredita una caida universal.
+
+AGX_RECONNECT_ATTEMPTS acepta 3 a 5, con 5 por defecto. Las esperas posteriores
+a cada intento son 10, 30, 60, 120 y 300 segundos. La ultima espera permite
+confirmar el resultado sin enviar otra reconexion. Un fallo persistente requiere
+un reintento manual o una recuperacion observada. Solo se envia adb connect a
+un destino TCP previamente configurado y con un servidor ADB inequivoco.
+Para una placa con ADB operativo y sin internet se repite la comprobacion
+de red; no se modifica el Wi-Fi, el proxy ni otros ajustes del telefono.
+
+El monitor usa el mismo bloqueo de granja que D0+/D/E. Si una corrida tiene
+el bloqueo, el monitor espera su siguiente turno. No abre aplicaciones en
+los telefonos, no envia gestos ni consulta Vision. El historial privado guarda
+hasta 20 intentos por placa con fecha, motivo, duracion y verificacion posterior.

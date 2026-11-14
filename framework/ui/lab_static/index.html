@@ -19,6 +19,22 @@
     <article><span>Alertas</span><h2 id="alerts">--</h2></article>
     <article><span>Coste estimado</span><h2 id="cost">--</h2></article>
   </section>
+  <section class="panel" aria-labelledby="health-title">
+    <h2 id="health-title">Conexión de placas</h2>
+    <p id="health-summary" aria-live="polite">Esperando el inventario en vivo.</p>
+    <label for="health-filter">Mostrar</label>
+    <select id="health-filter">
+      <option value="all">Todas</option>
+      <option value="issues">Con problemas</option>
+      <option value="internet">Sin internet</option>
+      <option value="absent">Ausentes</option>
+    </select>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Placa</th><th>Servidor / ADB</th><th>Internet</th><th>Asociación</th><th>Última vez vista</th><th>Intentos</th><th>Acciones</th></tr></thead>
+      <tbody id="health-rows"></tbody>
+    </table></div>
+    <pre id="health-detail" hidden></pre>
+  </section>
   <section class="panel" aria-labelledby="inventory-title">
     <h2 id="inventory-title">Inventario por hardware</h2>
     <p>Estado segun la ultima comprobacion. El ID de inventario es estable.</p>
