@@ -9,7 +9,16 @@ const networkLabels = {
     network_failed: ['Fallo', 'Excluida'], https_ok: ['HTTPS', 'Red verificada'],
     ping_ok: ['Ping', 'Conectividad basica']
 };
-const date = value => value ? new Date(value).toLocaleString('es-GT') : '--';
+const date = value => value ? new Date(value).toLocaleString('es-GT', {timeZone: 'America/Guatemala'}) : '--';
+function connectionAge(value) {
+    const seconds = Math.floor((Date.now() - Date.parse(value)) / 1000);
+    if (!value || !Number.isFinite(seconds) || seconds < 0) return '--';
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60);
+    const elapsed = days ? days + ' d' : hours ? hours + ' h' : minutes ? minutes + ' min' : 'menos de 1 min';
+    return date(value) + ' (hace ' + elapsed + ')';
+}
 
 async function api(path, method = 'GET') {
     const headers = method === 'POST' ? {'X-Lab-Action': 'synthetic'} : {};
@@ -130,7 +139,7 @@ function renderHealth() {
         for (const value of [d.alias + ' · ' + (d.tile || d.id),
             '🔌 ' + healthLabels[d.connection] + (d.persistent ? ' · Fallo persistente' : ''),
             '🌐 ' + (d.slow ? 'Internet lento' : d.probe === 'ping_ok' && d.network === 'CON_INTERNET' ? 'Con internet (ping)' : healthLabels[d.network]),
-            healthLabels[d.association], date(d.last_seen), d.attempts + '/' + health.limit]) {
+            healthLabels[d.association], connectionAge(d.last_adb_connection), connectionAge(d.last_seen), d.attempts + '/' + health.limit]) {
             const td = tr.insertCell();
             td.textContent = value;
         }

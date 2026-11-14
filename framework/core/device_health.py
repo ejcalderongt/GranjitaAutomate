@@ -81,6 +81,8 @@ class DeviceHealth:
         db = Database()
         known = dict(self.known)
         with db.conexion() as con:
+            adb_last_seen = dict(con.execute(
+                'SELECT id_adb, ultima_conexion FROM dispositivos WHERE ultima_conexion IS NOT NULL'))
             if con.execute("SELECT 1 FROM sqlite_master WHERE name='panda_inventario_observaciones'").fetchone():
                 for item in con.execute("""SELECT a.* FROM panda_inventario_observaciones a
                         WHERE a.estado='vinculado' AND a.rowid IN (
@@ -147,6 +149,8 @@ class DeviceHealth:
                        association=association, connection='CONECTADA' if connected else 'DESCONECTADA',
                        network=network, probe=result, registered=registered, slow=result=='https_ok' and latency>=2500,
                        latency_ms=latency, last_seen=stamp if connected else old.get('last_seen') or historic.get('observado_utc'),
+                       last_adb_connection=(stamp if serial in pool.devices else
+                                            adb_last_seen.get(serial) or old.get('last_adb_connection')),
                        attempts=attempts, persistent=failure and attempts>=self.limit and due<=monotonic(),
                        reason=reason, history=history)
             return rec, failure, due, row, historic
