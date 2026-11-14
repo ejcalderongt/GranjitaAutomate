@@ -98,6 +98,7 @@ class DeviceHealth:
             previous = {ref: dict(row) for ref,row in self.rows.items()}
             manual, self.manual = self.manual, set()
         stamp = utc()
+        owners = {route.serial: serial for serial, route in pool.devices.items()}
 
         def inspect(serial):
             row = current.get(serial)
@@ -143,7 +144,19 @@ class DeviceHealth:
             reason = ('ADB_SERVIDOR_NO_DISPONIBLE' if not connected and pool.errors else
                       'PANDA_AUSENTE' if not row else 'IDENTIDAD_NO_VERIFICADA' if bound and not connected
                       else row['estado'] if not connected else result)
-            rec = dict(id=ref, alias=(row or {}).get('alias_agx') or historic.get('alias_agx')
+            address = (row or {}).get('transporte') or historic.get('transporte')
+            route = pool.devices.get(serial)
+            recovery = None
+            if not connected and registered:
+                if route and ':' not in route.serial:
+                    recovery = 'USB_VERIFICADO'
+                elif route:
+                    recovery = 'ADB_VERIFICADO_SIN_PANDA'
+                elif address in owners and owners[address] != serial:
+                    recovery = 'DIRECCION_OCUPADA'
+                else:
+                    recovery = 'CONECTAR_USB'
+            rec = dict(id=ref, recovery=recovery, alias=(row or {}).get('alias_agx') or historic.get('alias_agx')
                        or (row or {}).get('nombre_panda') or historic.get('nombre_panda') or ref,
                        tile=(row or {}).get('numero_panda') or historic.get('numero_panda'),
                        association=association, connection='CONECTADA' if connected else 'DESCONECTADA',
@@ -182,7 +195,11 @@ class DeviceHealth:
             if rec['connection'] in ('DESCONECTADA','RECONECTANDO') and reason not in ('ambiguo','conflicto_identidad','offline_panda','IDENTIDAD_NO_VERIFICADA'):
                 address = (row or {}).get('transporte') or historic.get('transporte')
                 servers = [server for server in pool.successful if address in targets.get(server,[])]
-                if len(servers)==1:
+                if rec['recovery']=='DIRECCION_OCUPADA':
+                    reason = 'DIRECCION_TCP_DE_OTRO_EQUIPO'
+                elif rec['recovery'] in ('USB_VERIFICADO', 'ADB_VERIFICADO_SIN_PANDA'):
+                    reason = rec['recovery']
+                elif len(servers)==1:
                     server = servers[0]
                     try:
                         adb('-H',server.host,'-P',str(server.port),'connect',address,timeout=3)

@@ -119,3 +119,9 @@ El monitor usa el mismo bloqueo de granja que D0+/D/E. Si una corrida tiene
 el bloqueo, el monitor espera su siguiente turno. No abre aplicaciones en
 los telefonos, no envia gestos ni consulta Vision. El historial privado guarda
 hasta 20 intentos por placa con fecha, motivo, duracion y verificacion posterior.
+
+Ver detalle incluye recuperacion guiada USB/OTG. Si la direccion anterior
+corresponde a otro equipo, el monitor evita volver a solicitar esa conexion.
+Cuando ADB confirma la placa por USB, el operador habilita el puerto en Panda
+solo para esa placa y escanea su IP actual. Reintentar ahora verifica la
+asociacion posterior por identidad fisica, aunque cambie el mosaico.

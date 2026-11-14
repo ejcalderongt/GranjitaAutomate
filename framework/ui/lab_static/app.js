@@ -167,6 +167,12 @@ function renderHealth() {
     }));
     renderHealthDetail();
 }
+const recoverySteps = {
+    DIRECCION_OCUPADA: 'La dirección anterior responde con otra identidad. Conecta la placa esperada por USB de datos y revisa su IP actual.',
+    USB_VERIFICADO: 'ADB reconoce la placa por USB. Selecciona solo esa placa en Panda, pulsa Habilitar en OTG, cambia a OTG y escanea su IP actual.',
+    ADB_VERIFICADO_SIN_PANDA: 'ADB reconoce la identidad. En Panda, escanea la IP actual de esa placa.',
+    CONECTAR_USB: 'Conecta la placa directamente por USB de datos y comprueba que Panda o ADB la reconozca.'
+};
 function renderHealthDetail() {
     const d = health.devices.find(row => row.id === selectedPlate);
     if (!d) return;
@@ -174,6 +180,8 @@ function renderHealthDetail() {
     $('health-detail').textContent = [
         d.alias + ' · ' + d.id,
         'Motivo: ' + d.reason,
+        ...(recoverySteps[d.recovery] ? [recoverySteps[d.recovery],
+            'Después de escanear, pulsa Reintentar ahora para comprobar la identidad en vivo.'] : []),
         ...d.history.slice().reverse().map(h =>
             date(h.timestamp) + ' | ' + h.attempt + '/' + health.limit + ' | ' +
             h.result + ' | ' + h.reason + ' | ' + h.duration_ms + ' ms')
