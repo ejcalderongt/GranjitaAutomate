@@ -17,7 +17,7 @@ from core.mass_orchestrator import bloquear_granja
 from core.panda_api import PandaClient
 from core.panda_identity import leer_identidad_fisica
 from core.panda_inventory import obtener_inventario
-from core.panda_network import PACKAGE, open_tiktok, plate_route, shell_route
+from core.panda_network import ADB_FAILURES, PACKAGE, open_tiktok, plate_route, shell_route
 from core.project_env import load_project_environment
 from core.vision_contract import VisibleUIReport, configuration_digest
 from scripts.validar_vision_v1 import FIELDS, ROOT, digest, inspect, save
@@ -59,31 +59,67 @@ def classify(route, focused, result):
             and parsed.get('screen_state') == 'CARGA'
             and parsed.get('feed_visible') is False and confidence > THRESHOLD):
         return 'CARGA', confidence
-    home = shell_route(route, 'cmd', 'package', 'resolve-activity', '--brief',
-                       '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME', timeout=5)
-    launcher = home.splitlines()[-1].split('/')[0].strip() if home else None
-    if focused and focused == launcher and '/' in home and parsed.get('screen_state') == 'INICIO_ANDROID':
-        return 'INICIO_ANDROID', confidence
     return 'OTRO', confidence
 
 
-async def prepare(client, directory, panda, plate, row, variant, run_id, *, extended_loading=False):
+async def ensure_app_ready(route, serial, *, wait_seconds=4):
+    """Confirm foreground stability before any screenshot or Vision request."""
+    if not 0 < wait_seconds <= 30:
+        raise ValueError('App wait must be greater than 0 and at most 30 seconds')
+    events = []
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        if await asyncio.to_thread(leer_identidad_fisica, route) != serial:
+            raise ValueError('Physical identity changed during preparation')
+        before = await asyncio.to_thread(focus_package, route)
+        event = {'attempt': attempt, 'focused_before': before, 'launch': False}
+        events.append(event)
+        if before and before not in (PACKAGE, 'com.android.systemui'):
+            event['launch'] = True
+            try:
+                await asyncio.to_thread(open_tiktok, route)
+            except ADB_FAILURES as exc:
+                event['error'] = type(exc).__name__
+        await asyncio.sleep(wait_seconds)
+        after = await asyncio.to_thread(focus_package, route)
+        event['focused_after'] = after
+        if after == PACKAGE:
+            await asyncio.sleep(1)
+            if (await asyncio.to_thread(leer_identidad_fisica, route) == serial
+                    and await asyncio.to_thread(focus_package, route) == PACKAGE):
+                return True, events
+    return False, events
+
+
+async def prepare(client, directory, panda, plate, row, variant, run_id, *, extended_loading=False, app_wait_seconds=4):
     number, serial = row['numero_panda'], row['serial_fisico']
     host = row['adb_host']
     server = f'[{host}]' if ':' in host else host
     route = plate_route({'server': f'{server}:{row["adb_port"]}', 'transporte': row['transporte']})
     events = []
     audit = directory / f'{run_id}_{plate["plate"]}_preparation.json'
-    save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
+    ready, app_events = await ensure_app_ready(route, serial, wait_seconds=app_wait_seconds)
+    evidence = {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events,
+                'app_events': app_events, 'app_wait_seconds': app_wait_seconds}
+    save(audit, evidence)
+    if not ready:
+        save(audit, {**evidence, 'terminal_status': 'NO_VERIFICABLE_APP'})
+        return None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         if extended_loading:
             await asyncio.sleep(10)
         if await asyncio.to_thread(leer_identidad_fisica, route) != serial:
             raise ValueError('Physical identity changed during preparation')
         focused = await asyncio.to_thread(focus_package, route)
+        if focused != PACKAGE:
+            save(audit, {**evidence, 'terminal_status': 'NO_VERIFICABLE_APP'})
+            return None
         # Panda names captures by tile. Use a separate folder for each attempt.
         panda.screenshots = directory / f'{run_id}_screenshots' / plate['plate'] / str(attempt)
         image = await panda.capturar_pantalla_dispositivo_async(number)
+        if (await asyncio.to_thread(leer_identidad_fisica, route) != serial
+                or await asyncio.to_thread(focus_package, route) != PACKAGE):
+            save(audit, {**evidence, 'terminal_status': 'NO_VERIFICABLE_APP'})
+            return None
         result = await inspect(client, directory, image, f'{run_id}_{plate["plate"]}_i{attempt}',
                                variant, phase='D', iteration=attempt, screen_schema=ScreenReport,
                                screen_instruction=SCREEN_INSTRUCTION)
@@ -96,31 +132,23 @@ async def prepare(client, directory, panda, plate, row, variant, run_id, *, exte
                  'self_check': state == 'FEED', 'identity_verified': True,
                  'wait_before_capture_seconds': 10 if extended_loading else 0}
         events.append(event)
-        save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
+        save(audit, evidence)
         if state == 'FEED':
             return result
         if state == 'CARGA':
             event['action'] = 'wait_and_recapture' if attempt < MAX_ATTEMPTS else 'none'
             event['wait_seconds'] = (10 if extended_loading else LOAD_WAIT_SECONDS) if attempt < MAX_ATTEMPTS else 0
             if attempt == MAX_ATTEMPTS:
-                event['terminal_status'] = ('NO_VERIFICABLE_PERSISTENTE' if extended_loading
-                                            else 'NO_VERIFICABLE')
-            save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
+                event['terminal_status'] = 'NO_VERIFICABLE_APP'
+            save(audit, evidence)
             if attempt == MAX_ATTEMPTS:
                 return None
             if not extended_loading:
                 await asyncio.sleep(LOAD_WAIT_SECONDS)
             continue
-        if (attempt == MAX_ATTEMPTS or not result['contract_valid'] or not result['cost_confirmed']
-                or any(parsed.get(field) is not False for field in FIELDS)
-                or not focused or focused == PACKAGE or focused == 'com.android.systemui'):
-            return None
-        if await asyncio.to_thread(leer_identidad_fisica, route) != serial:
-            raise ValueError('Physical identity changed before navigation')
-        event['action'] = 'open_tiktok'
-        save(audit, {'run_id': run_id, 'plate': plate, 'threshold': THRESHOLD, 'events': events})
-        await asyncio.to_thread(open_tiktok, route)
-        await asyncio.sleep(2)
+        if result['contract_valid'] and parsed.get('feed_visible') is False:
+            save(audit, {**evidence, 'terminal_status': 'NO_VERIFICABLE_APP'})
+        return None
     return None
 
 
@@ -160,7 +188,7 @@ def prior_passes(directory, plates):
     return approved
 
 
-async def main(directory, *, finish_pending=False):
+async def main(directory, *, finish_pending=False, app_wait_seconds=4):
     directory = directory.resolve()
     if not directory.is_relative_to(ROOT / 'runs') or not directory.is_dir():
         raise ValueError('Private report directory required')
@@ -207,7 +235,8 @@ async def main(directory, *, finish_pending=False):
                     result = await prepare(client, directory, panda, plates[plate],
                                            rows[plates[plate]['device_ref']],
                                            stages['A']['details']['selected'], run_id,
-                                           extended_loading=finish_pending and plate == 'p31')
+                                           extended_loading=finish_pending and plate == 'p31',
+                                           app_wait_seconds=app_wait_seconds)
                 except Exception as exc:
                     save(directory / f'{run_id}_{plate}_error.json', {'error_type': type(exc).__name__})
                     result = None
@@ -240,5 +269,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--finish-pending', action='store_true')
+    parser.add_argument('--app-wait-seconds', type=float, default=4)
     args = parser.parse_args()
-    raise SystemExit(asyncio.run(main(args.report, finish_pending=args.finish_pending)))
+    raise SystemExit(asyncio.run(main(args.report, finish_pending=args.finish_pending,
+                                      app_wait_seconds=args.app_wait_seconds)))

@@ -71,3 +71,28 @@ For the pending p31-p34 pass, p31 waits ten seconds before each of up to
 three captures. Persistent loading is marked NO_VERIFICABLE_PERSISTENTE.
 The remaining plates use standard D0+. A failed plate is recorded before
 continuing to the next identity. No gestures are sent.
+
+### D0+ app readiness audit
+
+The old D0+ checked foreground, then captured and called Vision before
+attempting app launch. Launch depended on the resulting classification,
+and its two-second wait had no independent stability check. The native
+scroll path does not use D0+.
+
+D0+ now resolves and launches the installed TikTok launcher activity when
+a known foreground package differs. It waits four seconds by default
+(--app-wait-seconds), then confirms TikTok foreground twice, one second
+apart, with a physical identity check. Foreground and identity are checked
+again around the Panda capture. Three unsuccessful readiness attempts
+produce NO_VERIFICABLE_APP. A known loading screen gets bounded recaptures.
+Visual admission still requires FEED and the existing Vision contract.
+
+T1-T4 passed locally, including no capture or Vision after a failed gate.
+T4 covers D0+ isolation. The separate native scroll executor was not changed.
+
+Physical check: tile 04 opened TikTok from the Android launcher on the
+first attempt. Rechecking the same device while TikTok was open did not
+relaunch it. The screenshot shows the For You feed. A preceding attempt
+reached the app but Panda did not confirm its capture. The audited retry
+captured by ADB. Both checks sent zero scrolls and zero Vision requests.
+Private evidence: runs/d0_app_20261116T195246Z/result.json and tiktok.png.
