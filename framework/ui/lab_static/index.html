@@ -7,22 +7,39 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header><span class="mark">AGX / LABORATORIO QA</span><span class="badge">Panel local</span></header>
+<header><span class="mark">GranjitaAutomateTiktok</span><span class="badge">Laboratorio local</span></header>
 <main>
-  <p class="eyebrow">RESUMEN DE OPERACIONES</p>
+  <nav class="steps" aria-label="Flujo del laboratorio">
+    <a href="#resumen" aria-current="step">Resumen</a>
+    <a href="#dispositivos">Dispositivos</a>
+    <a href="#red">Red y proxies</a>
+    <a href="#configuracion">Configuración</a>
+    <a href="#auditoria">Auditoría</a>
+  </nav>
+  <div id="resumen" class="step">
+  <p class="eyebrow">INVENTARIO EN VIVO</p>
   <h1>Estado del laboratorio</h1>
-  <p id="checked-at">Esperando la primera comprobacion de placas.</p>
+  <p id="live-at">Esperando el inventario en vivo.</p>
+  <section class="cards" aria-label="Conexiones actuales">
+    <article><span>Conectadas por ADB</span><h2 id="live-online">—</h2></article>
+    <article><span>Ausentes en Panda</span><h2 id="live-absent">—</h2></article>
+    <article><span>En recuperación</span><h2 id="live-recovery">—</h2></article>
+  </section>
+  <section class="panel historical" aria-labelledby="history-title">
+  <h2 id="history-title">Última corrida registrada</h2>
+  <p id="checked-at">Sin registro de corrida.</p>
   <section class="cards" aria-label="Indicadores del laboratorio">
-    <article><span>Estado general</span><h2 id="overall">Sin comprobar</h2></article>
-    <article><span>Placas online</span><h2 id="online">--</h2></article>
+    <article><span>Resultado</span><h2 id="overall">Sin comprobar</h2></article>
+    <article><span>Placas observadas en la corrida</span><h2 id="online">--</h2></article>
     <article><span>Placas listas</span><h2 id="ready">--</h2></article>
     <article><span>Alertas</span><h2 id="alerts">--</h2></article>
     <article><span>Coste estimado</span><h2 id="cost">--</h2></article>
   </section>
+  </section>
+  </div>
+  <div id="dispositivos" class="step" hidden>
   <section class="panel" aria-labelledby="health-title">
     <h2 id="health-title">Conexión de placas</h2>
-    <p id="proxy-audit">Consultando configuración de proxy…</p>
-    <p id="telemetry-summary">Consultando historial local…</p>
     <p id="health-summary" aria-live="polite">Esperando el inventario en vivo.</p>
     <label for="health-filter">Mostrar</label>
     <select id="health-filter">
@@ -38,7 +55,7 @@
     <pre id="health-detail" hidden></pre>
   </section>
   <section class="panel" aria-labelledby="inventory-title">
-    <h2 id="inventory-title">Inventario por hardware</h2>
+    <h2 id="inventory-title">Inventario y última corrida</h2>
     <p>Estado segun la ultima comprobacion. El ID de inventario es estable.</p>
     <div class="table-wrap">
       <table>
@@ -48,8 +65,36 @@
     </div>
     <p id="inventory-status"></p>
   </section>
-  <details class="panel" id="advanced">
-    <summary>Avanzado</summary>
+  </div>
+  <div id="red" class="step" hidden>
+    <section class="panel">
+      <h2>Red y proxies</h2>
+      <p id="proxy-audit">Consultando configuración de proxy…</p>
+      <p id="network-evidence">Esperando las comprobaciones desde Android.</p>
+      <dl class="settings">
+        <div><dt>ADB</dt><dd>Comprueba el enlace de administración entre el servidor y Android.</dd></div>
+        <div><dt>Ping desde Android</dt><dd>Confirma alcance básico del destino probado.</dd></div>
+        <div><dt>HTTPS y salida de proxy</dt><dd>La salida desde Android se valida por separado. La configuración del servidor no acredita la salida de cada aplicación.</dd></div>
+      </dl>
+      <a class="step-link" href="#dispositivos">Consultar red por placa</a>
+    </section>
+  </div>
+  <div id="configuracion" class="step" hidden>
+    <section class="panel">
+      <h2>Configuración del laboratorio</h2>
+      <dl class="settings">
+        <div><dt>Inventario ADB</dt><dd><code>config/adb_servers.json</code> y destinos privados del servidor.</dd></div>
+        <div><dt>Proxy y país objetivo</dt><dd>Archivo privado <code>.env</code> del framework. Las credenciales se gestionan en el servidor.</dd></div>
+        <div><dt>Recuperación por placa</dt><dd id="recovery-limit">Consultando el límite de intentos…</dd></div>
+        <div><dt>Consola</dt><dd>El servicio se inicia con la tarea de Windows GranjitaAutomateTiktok.</dd></div>
+      </dl>
+      <a class="step-link" href="#red">Ver estado del proxy</a>
+    </section>
+  </div>
+  <div id="auditoria" class="step" hidden>
+  <section class="panel">
+    <h2>Auditoría</h2>
+    <p id="telemetry-summary">Consultando historial local…</p>
     <section class="bar">
       <div><h2>Verificacion sintetica</h2><p id="reason"></p><strong id="status"></strong></div>
       <button id="verify">Iniciar verificacion</button>
@@ -59,10 +104,11 @@
       <div><h2>Evidencia de preflight</h2><div id="files"></div></div>
       <pre id="detail">Selecciona un informe.</pre>
     </section>
-  </details>
+  </section>
+  </div>
   <p id="error" role="alert"></p>
 </main>
-<footer>Las ejecuciones fisicas se controlan desde la terminal.</footer>
+
 <script src="/static/app.js"></script>
 </body>
 </html>

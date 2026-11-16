@@ -125,3 +125,11 @@ corresponde a otro equipo, el monitor evita volver a solicitar esa conexion.
 Cuando ADB confirma la placa por USB, el operador habilita el puerto en Panda
 solo para esa placa y escanea su IP actual. Reintentar ahora verifica la
 asociacion posterior por identidad fisica, aunque cambie el mosaico.
+
+## Navegacion del portal
+
+Resumen separa el inventario en vivo de la ultima corrida registrada.
+Dispositivos conserva filtros, detalle y recuperacion. Red y proxies
+muestra el alcance de las comprobaciones. Configuracion indica donde
+se gestionan los ajustes y el limite de recuperacion. Auditoria reune
+telemetria, comprobacion sintetica de politica y evidencia existente.

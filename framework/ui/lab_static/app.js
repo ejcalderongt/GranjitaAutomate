@@ -35,7 +35,7 @@ function renderDashboard(state) {
     $('cost').textContent = state.estimated_usd == null
         ? '--' : 'USD ' + state.estimated_usd.toFixed(4);
     $('checked-at').textContent = state.checked_at
-        ? 'Comprobado: ' + date(state.checked_at) : 'Esperando la primera comprobacion de placas.';
+        ? 'Fecha del registro: ' + date(state.checked_at) : 'Sin registro de corrida.';
     $('inventory').replaceChildren(...state.devices.map(device => {
         const row = document.createElement('tr');
         const [network, status] = networkLabels[device.network];
@@ -64,7 +64,7 @@ async function refresh() {
             ? 'Comprueba la politica con datos sinteticos.' : 'Estado de la verificacion sintetica.';
         $('verify').disabled = state.status === 'running';
         $('stop').disabled = state.status !== 'running';
-        if (!$('advanced').open) return;
+        if ($('auditoria').hidden) return;
         const files = await api('/api/evidence');
         $('files').replaceChildren(...files.map(file => {
             const button = document.createElement('button');
@@ -95,7 +95,20 @@ for (const action of ['verify', 'stop']) {
         }
     };
 }
-$('advanced').addEventListener('toggle', refresh);
+const steps = [...document.querySelectorAll('.step')];
+const navigation = [...document.querySelectorAll('.steps a')];
+function showStep() {
+    const requested = location.hash.slice(1);
+    const active = steps.some(step => step.id === requested) ? requested : 'resumen';
+    for (const step of steps) step.hidden = step.id !== active;
+    for (const link of navigation) {
+        if (link.hash === '#' + active) link.setAttribute('aria-current', 'step');
+        else link.removeAttribute('aria-current');
+    }
+    if (active === 'auditoria') refresh();
+}
+window.addEventListener('hashchange', showStep);
+showStep();
 refresh();
 setInterval(refresh, 3000);
 
@@ -120,9 +133,23 @@ function healthPriority(d) {
 function renderHealth() {
     const rows = health.devices;
     const count = predicate => rows.filter(predicate).length;
+    const current = health.checked_at && !health.error &&
+        Date.now() - Date.parse(health.checked_at) <= 150000;
+    $('live-online').textContent = current ? count(d => d.connection === 'CONECTADA') : '—';
+    $('live-absent').textContent = current ? count(d => d.association === 'PLACA_AUSENTE') : '—';
+    $('live-recovery').textContent = current ? count(reconnectionActive) : '—';
+    $('live-at').textContent = current ? 'Último inventario: ' + date(health.checked_at)
+        : 'Inventario en vivo sin confirmar.';
+    $('network-evidence').textContent = current
+        ? count(d => d.connection === 'CONECTADA' && d.probe === 'https_ok')
+          + ' con HTTPS confirmado · '
+          + count(d => d.connection === 'CONECTADA' && d.probe === 'ping_ok')
+          + ' con ping confirmado · ' + count(d => d.network === 'SIN_INTERNET') + ' sin internet'
+        : 'Comprobaciones recientes desde Android no disponibles.';
+    $('recovery-limit').textContent = health.limit + ' intentos como máximo por serie.';
     $('health-summary').textContent = health.error
         ? 'Inventario temporalmente sin confirmar: ' + health.error.replaceAll('_', ' ').toLowerCase()
-        : !health.checked_at ? 'Esperando el inventario en vivo.'
+        : !current ? 'Inventario sin una lectura reciente. Consulta la última conexión por placa.'
         : count(d => d.connection === 'CONECTADA') + ' conectadas · '
           + count(d => d.network === 'SIN_INTERNET') + ' sin internet · '
           + count(d => d.association === 'PLACA_AUSENTE') + ' ausentes · '
@@ -202,7 +229,10 @@ async function refreshHealth() {
             : 'Historial local sin datos disponibles';
         renderHealth();
     } catch {
+        for (const id of ['live-online', 'live-absent', 'live-recovery']) $(id).textContent = '—';
+        $('live-at').textContent = 'Inventario en vivo no disponible.';
         $('proxy-audit').textContent = 'Proxy: lectura no disponible';
+        $('network-evidence').textContent = 'Comprobaciones desde Android no disponibles.';
         $('telemetry-summary').textContent = 'Historial local: lectura no disponible';
         $('health-summary').textContent = 'Sin respuesta del panel. Los datos visibles pueden estar desactualizados.';
     } finally {

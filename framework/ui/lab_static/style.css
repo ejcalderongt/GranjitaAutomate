@@ -17,3 +17,18 @@ summary{cursor:pointer;font-weight:700;padding:4px}
 #health-rows tr[data-health="2"] { background: #e5f5e9; color: #175334; }
 #health-rows tr[data-health="3"] { background: #edf0f3; color: #435263; }
 #health-rows button { margin: .15rem; }
+
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 28px;padding:8px;
+border:1px solid #344856;border-radius:14px;background:#162632}
+.steps a,.step-link{color:#bcd4df;text-decoration:none;border-radius:8px;padding:10px 12px;font-weight:600}
+.steps a:hover,.step-link:hover{background:#263b49;color:#fff}
+.steps a[aria-current="step"]{background:#82e2bf;color:#10271f}
+.steps a:focus-visible,.step-link:focus-visible{outline:2px solid #dce8ed;outline-offset:2px}
+.settings{margin:20px 0;display:grid;gap:12px}
+.settings div{border-bottom:1px solid #344856;padding:0 0 12px}
+.settings dt{font-weight:700}.settings dd{margin:4px 0 0;color:#aec4cf;overflow-wrap:anywhere}
+.step-link{display:inline-block;background:#263b49}
+.historical .cards{margin:16px 0 0}
+@media(max-width:640px){main{padding:24px 14px}.panel{padding:16px}
+.steps{gap:4px}.steps a{padding:8px}.cards{grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
+.cards article{padding:12px}.mark{letter-spacing:0}}
