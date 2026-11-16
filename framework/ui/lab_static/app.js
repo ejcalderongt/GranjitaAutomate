@@ -189,9 +189,21 @@ function renderHealthDetail() {
 }
 async function refreshHealth() {
     try {
-        health = await api('/api/device-health');
+        const status = await api('/api/estado-global');
+        health = status.panda;
+        $('proxy-audit').textContent = status.proxy.configuration === 'valida'
+            ? 'Proxy: configuración válida · salida desde Android sin acreditar'
+            : 'Proxy: configuración sin validar';
+        const counts = status.telemetry.counts;
+        $('telemetry-summary').textContent = counts
+            ? 'Último estado registrado: ' + counts.OK + ' OK · ' + counts.BLOQUEADA
+              + ' bloqueadas · ' + counts.ERROR + ' con error. Hoy: '
+              + status.telemetry.daily.scrolls + ' scrolls · ' + status.telemetry.daily.frenos + ' frenos'
+            : 'Historial local sin datos disponibles';
         renderHealth();
     } catch {
+        $('proxy-audit').textContent = 'Proxy: lectura no disponible';
+        $('telemetry-summary').textContent = 'Historial local: lectura no disponible';
         $('health-summary').textContent = 'Sin respuesta del panel. Los datos visibles pueden estar desactualizados.';
     } finally {
         setTimeout(refreshHealth, 3000);

@@ -1,5 +1,9 @@
 # Panda Box: QA Android, 140 placas
 
+Para operar el laboratorio y encontrar las herramientas vigentes, empieza por la
+[guía del proyecto](docs/GUIA_PROYECTO.md). Las instrucciones de abajo
+corresponden al panel Streamlit y a configuraciones anteriores.
+
 ## Credenciales del proyecto
 
 `OPENAI_API_KEY` se carga en el entorno del backend desde `.env` al abrir `main.py`,

@@ -13,6 +13,7 @@ from config.farm_policy import FarmPolicy
 from config.farm_preflight import load_synthetic_fixture, run_farm_preflight, write_evidence
 from core.device_aliases import read_aliases
 from core.panda_lab_status import read_dashboard
+from scripts.auditoria_integrada import TELEMETRY, proxy_status, telemetry_status
 
 ROOT = Path(__file__).resolve().parents[1]
 SAFE_NAME = re.compile(r'farm_preflight_[A-Za-z0-9_-]{1,100}\.json')
@@ -134,6 +135,14 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     @app.get('/api/device-health')
     async def health():
         return device_health.snapshot() if device_health else {'devices': [], 'limit': 5}
+
+    @app.get('/api/estado-global')
+    async def global_status():
+        proxy, telemetry = await asyncio.gather(
+            asyncio.to_thread(proxy_status),
+            asyncio.to_thread(telemetry_status, TELEMETRY),
+        )
+        return {'panda': await health(), 'proxy': proxy, 'telemetry': telemetry}
 
     @app.post('/api/device-health/{ref}/retry')
     async def retry_device(ref: str, request: Request):

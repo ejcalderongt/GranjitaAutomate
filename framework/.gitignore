@@ -26,3 +26,4 @@ telemetry_qa.db*
 secrets/
 runs/device_map_*.json
 runs/device_map_*.bin
+reports/
