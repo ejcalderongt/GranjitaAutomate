@@ -25,7 +25,7 @@ para acciones. No debe publicarse mediante tuneles o reverse proxies.
 
 El frontend refleja estados en tarjetas y permite seleccionar evidencia.
 La UI se comprobo con TestClient y Chromium headless en loopback, con
-almacenamiento temporal y fixture sintetico (no datos de dispositivos).
+almacenamiento temporal y fixture sintetico (no datos de dispositivos).l
 Capturas reales del navegador, autorizadas para esta entrega:
 
 ![Vacio](ui_captures/empty.png)

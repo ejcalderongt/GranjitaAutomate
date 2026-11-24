@@ -5,10 +5,12 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+import subprocess
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
 from config.farm_policy import FarmPolicy
 from config.farm_preflight import load_synthetic_fixture, run_farm_preflight, write_evidence
 from core.device_aliases import read_aliases
@@ -18,6 +20,14 @@ from scripts.auditoria_integrada import TELEMETRY, proxy_status, telemetry_statu
 ROOT = Path(__file__).resolve().parents[1]
 SAFE_NAME = re.compile(r'farm_preflight_[A-Za-z0-9_-]{1,100}\.json')
 
+# ==========================================
+# CONFIGURACIÓN DEL OPERADOR
+# ==========================================
+RUTA_SCRIPT_CALENTADOR = r"C:\Users\labor\OneDrive\Documents\calentador.py"
+RUTA_SCRIPT_REINICIO = r"C:\dev\Framwork\framework\scripts\reiniciar_panel.ps1"
+
+class LanzarRequest(BaseModel):
+    limite: int = 2
 
 def safe_evidence(path):
     if path.is_symlink() or not SAFE_NAME.fullmatch(path.name) or path.stat().st_size > 1_000_000:
@@ -90,7 +100,6 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
 
     @app.middleware('http')
     async def local_only(request: Request, call_next):
-        from fastapi.responses import JSONResponse
         if request.url.hostname not in ('localhost', '127.0.0.1', '::1'):
             return JSONResponse({'detail': 'Loopback host required'}, status_code=403)
         origin = request.headers.get('origin')
@@ -187,6 +196,41 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
         state.update(status='running', reason='Synthetic checks only')
         task = asyncio.create_task(work())
         return {'status': 'running'}
+
+    # ==========================================
+    # NUEVOS ENDPOINTS DE OPERADOR
+    # ==========================================
+    @app.post('/api/actions/lanzar-calentador')
+    async def lanzar_calentador(req: LanzarRequest, request: Request):
+        if request.url.hostname not in ('localhost', '127.0.0.1', '::1'):
+            raise HTTPException(403, 'Solo localhost')
+        try:
+            subprocess.Popen(
+                ["python", RUTA_SCRIPT_CALENTADOR],
+                creationflags=subprocess.CREATE_NEW_CONSOLE
+            )
+            return JSONResponse(status_code=200, content={
+                "status": "ok", 
+                "mensaje": f"Calentador iniciado en ventana externa para {req.limite} placas."
+            })
+        except Exception as e:
+            return JSONResponse(status_code=500, content={"status": "error", "mensaje": str(e)})
+
+    @app.post('/api/actions/reiniciar-panel')
+    async def reiniciar_panel(request: Request):
+        if request.url.hostname not in ('localhost', '127.0.0.1', '::1'):
+            raise HTTPException(403, 'Solo localhost')
+        try:
+            subprocess.Popen(
+                ["powershell", "-ExecutionPolicy", "Bypass", "-File", RUTA_SCRIPT_REINICIO],
+                creationflags=subprocess.CREATE_NEW_CONSOLE
+            )
+            return JSONResponse(status_code=200, content={
+                "status": "ok", 
+                "mensaje": "Rutina de reinicio lanzada. El servidor se reiniciará en unos segundos."
+            })
+        except Exception as e:
+            return JSONResponse(status_code=500, content={"status": "error", "mensaje": str(e)})
 
     @app.get('/')
     async def index():

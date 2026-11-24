@@ -241,3 +241,84 @@ async function refreshHealth() {
 }
 $('health-filter').addEventListener('change', renderHealth);
 refreshHealth();
+
+// ==========================================
+// NUEVAS FUNCIONES DE OPERADOR (Añadidas)
+// ==========================================
+
+async function iniciarCalentamientoReal() {
+    const limiteInput = document.getElementById('limite-placas');
+    const limite = parseInt(limiteInput.value, 10);
+    const statusText = document.getElementById('status-calentador');
+
+    if (isNaN(limite) || limite < 1) {
+        alert("Por favor, introduce un número válido de placas.");
+        return;
+    }
+
+    if (!confirm(`¿Estás seguro de que quieres iniciar el calentamiento real en ${limite} placas?`)) {
+        return;
+    }
+
+    statusText.textContent = "Iniciando calentador...";
+    statusText.style.color = "#d32f2f";
+
+    try {
+        const response = await fetch('/api/actions/lanzar-calentador', {
+            method: 'POST',
+            headers: { 
+                'Content-Type': 'application/json',
+                'X-Lab-Action': 'synthetic'
+            },
+            body: JSON.stringify({ limite: limite })
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+            statusText.textContent = "✅ " + data.mensaje + " (Revisa la ventana negra de consola).";
+            statusText.style.color = "green";
+        } else {
+            statusText.textContent = "❌ Error: " + (data.detail || data.mensaje || "Desconocido");
+            statusText.style.color = "red";
+        }
+    } catch (error) {
+        statusText.textContent = "❌ Error de red: " + error.message;
+        statusText.style.color = "red";
+    }
+}
+
+async function reiniciarPanelReal() {
+    if (!confirm("¿Seguro que quieres reiniciar el servidor del panel? Se desconectará por unos segundos.")) {
+        return;
+    }
+
+    const statusText = document.getElementById('status-reinicio');
+    statusText.textContent = "Enviando orden de reinicio...";
+    statusText.style.color = "orange";
+
+    try {
+        const response = await fetch('/api/actions/reiniciar-panel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+            statusText.textContent = "✅ " + data.mensaje;
+            statusText.style.color = "green";
+            
+            // Esperamos 5 segundos y recargamos la página
+            setTimeout(() => {
+                window.location.reload();
+            }, 5000);
+        } else {
+            statusText.textContent = "❌ Error: " + (data.detail || data.mensaje);
+            statusText.style.color = "red";
+        }
+    } catch (error) {
+        statusText.textContent = "❌ Error de red: " + error.message;
+        statusText.style.color = "red";
+    }
+}

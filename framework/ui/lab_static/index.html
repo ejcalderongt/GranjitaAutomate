@@ -15,7 +15,9 @@
     <a href="#red">Red y proxies</a>
     <a href="#configuracion">Configuración</a>
     <a href="#auditoria">Auditoría</a>
+    <a href="#operador">Operador</a>
   </nav>
+  
   <div id="resumen" class="step">
   <p class="eyebrow">INVENTARIO EN VIVO</p>
   <h1>Estado del laboratorio</h1>
@@ -37,6 +39,7 @@
   </section>
   </section>
   </div>
+
   <div id="dispositivos" class="step" hidden>
   <section class="panel" aria-labelledby="health-title">
     <h2 id="health-title">Conexión de placas</h2>
@@ -66,6 +69,7 @@
     <p id="inventory-status"></p>
   </section>
   </div>
+
   <div id="red" class="step" hidden>
     <section class="panel">
       <h2>Red y proxies</h2>
@@ -79,6 +83,7 @@
       <a class="step-link" href="#dispositivos">Consultar red por placa</a>
     </section>
   </div>
+
   <div id="configuracion" class="step" hidden>
     <section class="panel">
       <h2>Configuración del laboratorio</h2>
@@ -91,6 +96,7 @@
       <a class="step-link" href="#red">Ver estado del proxy</a>
     </section>
   </div>
+
   <div id="auditoria" class="step" hidden>
   <section class="panel">
     <h2>Auditoría</h2>
@@ -106,6 +112,37 @@
     </section>
   </section>
   </div>
+
+  <!-- NUEVA SECCIÓN DE OPERADOR -->
+  <div id="operador" class="step" hidden>
+    <section class="panel" style="border-color: #d32f2f; background-color: #fffafa;">
+      <h2 style="color: #d32f2f;">⚠️ Zona de Operador (Acción Real)</h2>
+      
+      <div style="margin-bottom: 20px;">
+          <h3>Lanzar Calentamiento</h3>
+          <p>Esta acción lanzará el script <strong>calentador.py</strong> en una ventana de consola externa. El script buscará las placas conectadas por ADB, abrirá TikTok, validará con Vision y hará un scroll.</p>
+          <div style="display: flex; gap: 10px; align-items: center; margin-top: 10px;">
+            <label for="limite-placas" style="font-weight: bold;">Límite de placas:</label>
+            <input type="number" id="limite-placas" value="2" min="1" max="34" style="padding: 8px; width: 80px; border: 1px solid #ccc; border-radius: 4px;">
+            <button onclick="iniciarCalentamientoReal()" style="background-color: #d32f2f; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 16px;">
+              🚀 Ejecutar Calentador Real
+            </button>
+          </div>
+          <p id="status-calentador" style="font-weight: bold; font-size: 16px; margin-top: 10px;"></p>
+      </div>
+
+      <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #ccc;">
+          <h3>Reiniciar Servidor</h3>
+          <p style="font-size: 14px; color: #333;">Si el panel se queda colgado o necesitas aplicar cambios en el código, usa este botón para reiniciar el servidor de forma segura.</p>
+          <button onclick="reiniciarPanelReal()" style="background-color: #333; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-top: 10px;">
+            🔄 Reiniciar Servidor Panel
+          </button>
+          <p id="status-reinicio" style="margin-top: 10px; font-weight: bold; color: #555;"></p>
+      </div>
+
+    </section>
+  </div>
+
   <p id="error" role="alert"></p>
 </main>
 
