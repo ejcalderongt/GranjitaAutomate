@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>AGX | Laboratorio QA</title>
   <link rel="stylesheet" href="/static/style.css">
+<style>
+#consola-ejecucion { margin: 14px 0 0; padding: 12px; border: 1px solid #334155; border-radius: 8px; background: #111827; color: #f8fafc; }
+#consola-ejecucion h3 { margin: 0 0 6px; font-size: 1rem; color: inherit; }
+#consola-estado { margin: 0 0 8px; color: #cbd5e1; font-size: .82rem; }
+#consola-output { box-sizing: border-box; min-height: 90px; max-height: 300px; margin: 0; padding: 10px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #030507; color: #a7efb7; font: .82rem/1.5 Consolas, monospace; }
+#consola-output .consola-error { color: #ff9898; }
+</style>
 </head>
 <body>
 <header><span class="mark">GranjitaAutomateTiktok</span><span class="badge">Laboratorio local</span></header>
@@ -17,7 +24,7 @@
     <a href="#auditoria">Auditoría</a>
     <a href="#operador">Operador</a>
   </nav>
-  
+
   <div id="resumen" class="step">
   <p class="eyebrow">INVENTARIO EN VIVO</p>
   <h1>Estado del laboratorio</h1>
@@ -113,33 +120,113 @@
   </section>
   </div>
 
-  <!-- NUEVA SECCIÓN DE OPERADOR -->
+  <!-- SECCIÓN DE OPERADOR -->
   <div id="operador" class="step" hidden>
-    <section class="panel" style="border-color: #d32f2f; background-color: #fffafa;">
-      <h2 style="color: #d32f2f;">⚠️ Zona de Operador (Acción Real)</h2>
-      
-      <div style="margin-bottom: 20px;">
-          <h3>Lanzar Calentamiento</h3>
-          <p>Esta acción lanzará el script <strong>calentador.py</strong> en una ventana de consola externa. El script buscará las placas conectadas por ADB, abrirá TikTok, validará con Vision y hará un scroll.</p>
-          <div style="display: flex; gap: 10px; align-items: center; margin-top: 10px;">
-            <label for="limite-placas" style="font-weight: bold;">Límite de placas:</label>
-            <input type="number" id="limite-placas" value="2" min="1" max="34" style="padding: 8px; width: 80px; border: 1px solid #ccc; border-radius: 4px;">
-            <button onclick="iniciarCalentamientoReal()" style="background-color: #d32f2f; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 16px;">
-              🚀 Ejecutar Calentador Real
-            </button>
+    <section class="panel" style="border-color: #2196F3; background-color: #f8fafc; color: #1e293b;">
+      <h2 style="color: #0f172a;">🚀 Panel de Operador</h2>
+
+      <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+
+        <!-- Tarjeta de Lanzamiento -->
+        <div style="flex: 1; min-width: 300px; background: white; padding: 20px; border-radius: 8px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+          <h3 style="margin-top: 0;">Lanzar Calentamiento</h3>
+
+          <div style="margin-bottom: 15px; display: flex; gap: 10px;">
+            <label style="flex: 1; cursor: pointer;">
+              <input type="radio" name="modo" value="tanda" checked  style="margin-right: 5px;"> Tanda Normal
+            </label>
+            <label style="flex: 1; cursor: pointer;">
+              <input type="radio" name="modo" value="dirigida"  style="margin-right: 5px;"> Prueba Dirigida
+            </label>
           </div>
-          <p id="status-calentador" style="font-weight: bold; font-size: 16px; margin-top: 10px;"></p>
-      </div>
 
-      <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #ccc;">
-          <h3>Reiniciar Servidor</h3>
-          <p style="font-size: 14px; color: #333;">Si el panel se queda colgado o necesitas aplicar cambios en el código, usa este botón para reiniciar el servidor de forma segura.</p>
-          <button onclick="reiniciarPanelReal()" style="background-color: #333; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-top: 10px;">
-            🔄 Reiniciar Servidor Panel
+          <div id="modo-tanda" style="display: block; margin-bottom: 15px;">
+            <label for="limite-placas" style="display: block; margin-bottom: 5px; font-size: 14px;">Límite de placas:</label>
+            <input type="number" id="limite-placas" value="2" min="1" max="40" style="padding: 8px; width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; box-sizing: border-box; margin-bottom: 10px;">
+
+            <label for="videos-placa" style="display: block; margin-bottom: 5px; font-size: 14px;">Videos por placa:</label>
+            <input type="number" id="videos-placa" value="1" min="1" max="100" step="1" required aria-describedby="videos-aviso" style="padding: 8px; width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; box-sizing: border-box;">
+          </div>
+
+          <div id="modo-dirigida" style="display: none; margin-bottom: 15px;">
+            <label for="serial-especifico" style="display: block; margin-bottom: 5px; font-size: 14px;">Serial de la placa:</label>
+            <input type="text" id="serial-especifico" placeholder="Ej. 192.168.1.150:5555" style="padding: 8px; width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; box-sizing: border-box; margin-bottom: 10px;">
+
+            <label for="videos-placa-dirigida" style="display: block; margin-bottom: 5px; font-size: 14px;">Videos a procesar:</label>
+            <input type="number" id="videos-placa-dirigida" value="1" min="1" max="100" step="1" required aria-describedby="videos-aviso" style="padding: 8px; width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; box-sizing: border-box;">
+          </div>
+
+          <p id="videos-aviso">Elige de 1 a 100 videos por placa. Un bloqueo detiene esa placa.</p>
+          <button id="iniciar-calentamiento" type="button" style="background-color: #10b981; color: white; padding: 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 16px; width: 100%; transition: background 0.2s;">
+            🚀 Iniciar Calentamiento
           </button>
-          <p id="status-reinicio" style="margin-top: 10px; font-weight: bold; color: #555;"></p>
-      </div>
+          <p id="status-calentador" style="font-weight: bold; margin-top: 15px; font-size: 14px; text-align: center; color: #475569;"></p>
+          <section id="consola-ejecucion" aria-labelledby="consola-titulo">
+            <h3 id="consola-titulo">Consola de Ejecución</h3>
+            <p id="consola-estado" role="status">Esperando una ejecución.</p>
+            <div id="tanda-progreso" hidden>
+              <progress id="tanda-barra" aria-label="Progreso de la tanda" max="1" value="0"></progress>
+              <p id="tanda-estado" role="status"></p>
+            </div>
+            <pre id="consola-output" tabindex="0" aria-label="Salida del calentador"></pre>
+          </section>
 
+          <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;">
+
+          <button id="reiniciar-panel" type="button" style="background-color: #475569; color: white; padding: 8px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; width: 100%;">
+            🔄 Reiniciar Servidor
+          </button>
+          <p id="status-reinicio" style="margin-top: 5px; font-size: 12px; text-align: center; color: #64748b;"></p>
+        </div>
+
+        <!-- Tarjeta de Telemetría -->
+        <div style="flex: 2; min-width: 400px; background: white; padding: 20px; border-radius: 8px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h3 style="margin: 0;">📊 Telemetría</h3>
+            <span style="font-size: 12px; color: #64748b;">Actualización cada 5 s</span>
+          </div>
+
+          <!-- Tarjetas Resumen -->
+          <div style="display: flex; gap: 15px; margin-bottom: 20px;">
+            <div style="flex: 1; background: #f8fafc; padding: 15px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <p style="color: #64748b; font-size: 12px; margin: 0;">Total de Scrolls Hoy</p>
+              <h3 id="total-scrolls" style="color: #0f172a; font-size: 28px; margin: 5px 0 0 0;">0</h3>
+            </div>
+            <div style="flex: 1; background: #fdf2f8; padding: 15px; border-radius: 6px; border: 1px solid #fbcfe8;">
+              <p style="color: #be185d; font-size: 12px; margin: 0;">Total de Likes Hoy</p>
+              <h3 id="total-likes" style="color: #be185d; font-size: 28px; margin: 5px 0 0 0;">0</h3>
+            </div>
+            <div style="flex: 1; background: #f0fdf4; padding: 15px; border-radius: 6px; border: 1px solid #bbf7d0;">
+              <p style="color: #166534; font-size: 12px; margin: 0;">Total de Comentarios Hoy</p>
+              <h3 id="total-comentarios" style="color: #166534; font-size: 28px; margin: 5px 0 0 0;">0</h3>
+            </div>
+            <div style="flex: 1; background: #fef2f2; padding: 15px; border-radius: 6px; border: 1px solid #fecaca;">
+              <p style="color: #b91c1c; font-size: 12px; margin: 0;">Total de Frenos</p>
+              <h3 id="total-frenos" style="color: #b91c1c; font-size: 28px; margin: 5px 0 0 0;">0</h3>
+            </div>
+          </div>
+
+          <!-- Tabla de Datos -->
+          <div style="max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px; text-align: left;">
+              <thead style="background: #f1f5f9; position: sticky; top: 0;">
+                <tr>
+                  <th style="padding: 10px; color: #475569; font-weight: 600;">Placa (Serial)</th>
+                  <th style="padding: 10px; color: #475569; font-weight: 600;">Estado</th>
+                  <th style="padding: 10px; color: #475569; font-weight: 600;">Scrolls</th>
+                  <th style="padding: 10px; color: #475569; font-weight: 600;">Likes</th>
+                  <th style="padding: 10px; color: #475569; font-weight: 600;">Comentarios</th>
+                  <th style="padding: 10px; color: #475569; font-weight: 600;">Frenos</th>
+                </tr>
+              </thead>
+              <tbody id="telemetria-rows">
+                <tr><td colspan="6" style="text-align: center; padding: 20px; color: #94a3b8;">Cargando datos...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
     </section>
   </div>
 

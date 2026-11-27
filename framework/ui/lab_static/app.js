@@ -10,6 +10,7 @@ const networkLabels = {
     ping_ok: ['Ping', 'Conectividad basica']
 };
 const date = value => value ? new Date(value).toLocaleString('es-GT', {timeZone: 'America/Guatemala'}) : '--';
+
 function connectionAge(value) {
     const seconds = Math.floor((Date.now() - Date.parse(value)) / 1000);
     if (!value || !Number.isFinite(seconds) || seconds < 0) return '--';
@@ -22,79 +23,94 @@ function connectionAge(value) {
 
 async function api(path, method = 'GET') {
     const headers = method === 'POST' ? {'X-Lab-Action': 'synthetic'} : {};
-    const response = await fetch(path, {method, headers});
+    let response;
+    try {
+        response = await fetch(path, {method, headers, signal: AbortSignal.timeout(6000)});
+    } catch (error) {
+        console.warn('Panel: fallo de conexión', method, path, error.name);
+        throw Error('Sin respuesta de ' + path + '.');
+    }
     if (!response.ok) throw Error('Solicitud no disponible (' + response.status + ')');
     return response.json();
 }
 
 function renderDashboard(state) {
+    if(!$('overall')) return;
     $('overall').textContent = labels[state.state] || '--';
     for (const name of ['online', 'ready', 'alerts']) {
         $(name).textContent = state[name] ?? '--';
     }
-    $('cost').textContent = state.estimated_usd == null
-        ? '--' : 'USD ' + state.estimated_usd.toFixed(4);
-    $('checked-at').textContent = state.checked_at
-        ? 'Fecha del registro: ' + date(state.checked_at) : 'Sin registro de corrida.';
-    $('inventory').replaceChildren(...state.devices.map(device => {
-        const row = document.createElement('tr');
-        const [network, status] = networkLabels[device.network];
-        row.dataset.network = device.network;
-        const profile = [device.app, device.locale, device.timezone];
-        const pending = profile.includes('manual');
-        const details = profile.map(value => value === 'ok' ? 'OK' : value === 'manual' ? 'Ajustar' : '--');
-        row.dataset.pending = pending;
-        for (const value of [device.alias, device.plate, network, ...details, date(device.last_run),
-                            pending ? 'Requiere ajuste' : status]) {
-            const cell = document.createElement('td');
-            cell.textContent = value;
-            row.appendChild(cell);
-        }
-        return row;
-    }));
-    $('inventory-status').textContent = state.devices.length ? '' : 'Aun no hay placas registradas.';
+    $('cost').textContent = state.estimated_usd == null ? '--' : 'USD ' + state.estimated_usd.toFixed(4);
+    $('checked-at').textContent = state.checked_at ? 'Fecha del registro: ' + date(state.checked_at) : 'Sin registro de corrida.';
+
+    if($('inventory')) {
+        $('inventory').replaceChildren(...state.devices.map(device => {
+            const row = document.createElement('tr');
+            const [network, status] = networkLabels[device.network];
+            row.dataset.network = device.network;
+            const profile = [device.app, device.locale, device.timezone];
+            const pending = profile.includes('manual');
+            const details = profile.map(value => value === 'ok' ? 'OK' : value === 'manual' ? 'Ajustar' : '--');
+            row.dataset.pending = pending;
+            const observed = health.devices.find(plate => plate.id === device.device_ref);
+            for (const value of [observed?.panda_name || device.alias, device.plate, network, ...details, date(device.last_run),
+                                pending ? 'Requiere ajuste' : status]) {
+                const cell = document.createElement('td');
+                cell.textContent = value;
+                row.appendChild(cell);
+            }
+            return row;
+        }));
+        $('inventory-status').textContent = state.devices.length ? '' : 'Aun no hay placas registradas.';
+    }
 }
 
 async function refresh() {
     try {
         const state = await api('/api/status');
+        if ($('error')) $('error').textContent = '';
         renderDashboard(state.dashboard);
-        $('status').textContent = labels[state.status];
-        $('reason').textContent = state.status === 'idle'
-            ? 'Comprueba la politica con datos sinteticos.' : 'Estado de la verificacion sintetica.';
-        $('verify').disabled = state.status === 'running';
-        $('stop').disabled = state.status !== 'running';
-        if ($('auditoria').hidden) return;
+        if($('status')) $('status').textContent = labels[state.status];
+        if($('reason')) $('reason').textContent = state.status === 'idle' ? 'Comprueba la politica con datos sinteticos.' : 'Estado de la verificacion sintetica.';
+        if($('verify')) $('verify').disabled = state.status === 'running';
+        if($('stop')) $('stop').disabled = state.status !== 'running';
+
+        if ($('auditoria') && $('auditoria').hidden) return;
         const files = await api('/api/evidence');
-        $('files').replaceChildren(...files.map(file => {
-            const button = document.createElement('button');
-            button.textContent = (file.synthetic ? 'SINTETICO / ' : 'REAL / ') + file.id;
-            button.onclick = async () => {
-                try {
-                    const result = await api('/api/evidence/' + encodeURIComponent(file.id));
-                    $('detail').textContent = JSON.stringify(result, null, 2);
-                } catch (error) {
-                    $('error').textContent = error.message;
-                }
-            };
-            return button;
-        }));
-        if (!files.length) $('files').textContent = 'Aun no hay evidencia permitida.';
+        if($('files')) {
+            $('files').replaceChildren(...files.map(file => {
+                const button = document.createElement('button');
+                button.textContent = (file.synthetic ? 'SINTETICO / ' : 'REAL / ') + file.id;
+                button.onclick = async () => {
+                    try {
+                        const result = await api('/api/evidence/' + encodeURIComponent(file.id));
+                        $('detail').textContent = JSON.stringify(result, null, 2);
+                    } catch (error) {
+                        $('error').textContent = error.message;
+                    }
+                };
+                return button;
+            }));
+            if (!files.length) $('files').textContent = 'Aun no hay evidencia permitida.';
+        }
     } catch (error) {
-        $('error').textContent = error.message;
+        if($('error')) $('error').textContent = error.message;
     }
 }
 
 for (const action of ['verify', 'stop']) {
-    $(action).onclick = async () => {
-        try {
-            await api('/api/actions/' + action, 'POST');
-            await refresh();
-        } catch (error) {
-            $('error').textContent = error.message;
-        }
-    };
+    if($(action)) {
+        $(action).onclick = async () => {
+            try {
+                await api('/api/actions/' + action, 'POST');
+                await refresh();
+            } catch (error) {
+                $('error').textContent = error.message;
+            }
+        };
+    }
 }
+
 const steps = [...document.querySelectorAll('.step')];
 const navigation = [...document.querySelectorAll('.steps a')];
 function showStep() {
@@ -109,14 +125,11 @@ function showStep() {
 }
 window.addEventListener('hashchange', showStep);
 showStep();
-refresh();
 setInterval(refresh, 3000);
-
 
 let health = {devices: [], limit: 5};
 let selectedPlate = null;
-const reconnectionActive = d => d.connection === 'RECONECTANDO' ||
-    (d.network === 'SIN_INTERNET' && d.attempts > 0 && !d.persistent);
+const reconnectionActive = d => d.connection === 'RECONECTANDO' || (d.network === 'SIN_INTERNET' && d.attempts > 0 && !d.persistent);
 const healthLabels = {
     CONECTADA: 'Conectada', DESCONECTADA: 'Desconectada',
     RECONECTANDO: 'Reconectando', DESCONOCIDA: 'Desconocida',
@@ -130,46 +143,103 @@ function healthPriority(d) {
     if (d.connection === 'CONECTADA' && d.network === 'CON_INTERNET') return 2;
     return 3;
 }
+const pendingVpnChanges = new Map();
+let vpnCatalogAvailable = false;
+
+function renderVpnControl(device) {
+    const label = document.createElement('label');
+    label.append('VPN configurada ');
+    const field = document.createElement('select');
+    for (const [value, text] of [['no', 'No'], ['yes', 'Sí']]) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        field.append(option);
+    }
+    const vpnValue = value => value === true ? 'yes' : 'no';
+    field.value = pendingVpnChanges.get(device.id) ?? vpnValue(device.vpn_configured);
+    field.disabled = !vpnCatalogAvailable || pendingVpnChanges.has(device.id);
+    field.addEventListener('change', async () => {
+        const value = field.value;
+        pendingVpnChanges.set(device.id, value);
+        field.disabled = true;
+        try {
+            const response = await fetch('/api/device-health/' + encodeURIComponent(device.id) + '/vpn', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-Lab-Action': 'device-vpn' },
+                body: JSON.stringify({ configured: value === 'yes' }),
+                signal: AbortSignal.timeout(4500),
+            });
+            if (!response.ok) throw new Error('No se pudo guardar el estado VPN.');
+            const saved = (await response.json()).vpn_configured;
+            device.vpn_configured = saved;
+            const latest = health.devices.find(plate => plate.id === device.id);
+            if (latest) latest.vpn_configured = saved;
+            field.value = vpnValue(saved);
+        } catch (error) {
+            field.value = vpnValue(device.vpn_configured);
+            window.alert(error.message);
+        } finally {
+            pendingVpnChanges.delete(device.id);
+            const current = $('health-rows').contains(field);
+            if (current) field.disabled = !vpnCatalogAvailable;
+            else renderHealth();
+        }
+    });
+    label.append(field);
+    return label;
+}
+
+function deviceDisplayName(device) {
+    return device.panda_name || device.alias || device.id;
+}
+
 function renderHealth() {
+    if(!$('health-rows')) return;
     const rows = health.devices;
     const count = predicate => rows.filter(predicate).length;
-    const current = health.checked_at && !health.error &&
-        Date.now() - Date.parse(health.checked_at) <= 150000;
-    $('live-online').textContent = current ? count(d => d.connection === 'CONECTADA') : '—';
-    $('live-absent').textContent = current ? count(d => d.association === 'PLACA_AUSENTE') : '—';
-    $('live-recovery').textContent = current ? count(reconnectionActive) : '—';
-    $('live-at').textContent = current ? 'Último inventario: ' + date(health.checked_at)
-        : 'Inventario en vivo sin confirmar.';
-    $('network-evidence').textContent = current
-        ? count(d => d.connection === 'CONECTADA' && d.probe === 'https_ok')
-          + ' con HTTPS confirmado · '
-          + count(d => d.connection === 'CONECTADA' && d.probe === 'ping_ok')
-          + ' con ping confirmado · ' + count(d => d.network === 'SIN_INTERNET') + ' sin internet'
-        : 'Comprobaciones recientes desde Android no disponibles.';
-    $('recovery-limit').textContent = health.limit + ' intentos como máximo por serie.';
-    $('health-summary').textContent = health.error
-        ? 'Inventario temporalmente sin confirmar: ' + health.error.replaceAll('_', ' ').toLowerCase()
-        : !current ? 'Inventario sin una lectura reciente. Consulta la última conexión por placa.'
-        : count(d => d.connection === 'CONECTADA') + ' conectadas · '
-          + count(d => d.network === 'SIN_INTERNET') + ' sin internet · '
-          + count(d => d.association === 'PLACA_AUSENTE') + ' ausentes · '
-          + count(reconnectionActive) + ' en recuperación';
+    const current = health.checked_at && !health.error && Date.now() - Date.parse(health.checked_at) <= 150000;
+    if($('live-online')) $('live-online').textContent = current ? count(d => d.connection === 'CONECTADA') : '—';
+    if($('live-absent')) $('live-absent').textContent = current ? count(d => d.association === 'PLACA_AUSENTE') : '—';
+    if($('live-recovery')) $('live-recovery').textContent = current ? count(reconnectionActive) : '—';
+    if($('live-at')) $('live-at').textContent = current ? 'Último inventario: ' + date(health.checked_at) : 'Inventario en vivo sin confirmar.';
+    if($('network-evidence')) $('network-evidence').textContent = current ? count(d => d.connection === 'CONECTADA' && d.probe === 'https_ok') + ' con HTTPS confirmado · ' + count(d => d.connection === 'CONECTADA' && d.probe === 'ping_ok') + ' con ping confirmado · ' + count(d => d.network === 'SIN_INTERNET') + ' sin internet' : 'Comprobaciones recientes desde Android no disponibles.';
+    if($('recovery-limit')) $('recovery-limit').textContent = health.limit + ' intentos como máximo por serie.';
+    if($('health-summary')) $('health-summary').textContent = health.error ? 'Inventario temporalmente sin confirmar: ' + health.error.replaceAll('_', ' ').toLowerCase() : !current ? 'Inventario sin una lectura reciente. Consulta la última conexión por placa.' : count(d => d.connection === 'CONECTADA') + ' conectadas · ' + count(d => d.network === 'SIN_INTERNET') + ' sin internet · ' + count(d => d.association === 'PLACA_AUSENTE') + ' ausentes · ' + count(reconnectionActive) + ' en recuperación';
+
     const filter = $('health-filter').value;
-    const visible = rows.filter(d => filter === 'all' ||
-        filter === 'issues' && (healthPriority(d) < 2 || d.association === 'PLACA_AUSENTE') ||
-        filter === 'internet' && d.network === 'SIN_INTERNET' ||
-        filter === 'absent' && d.association === 'PLACA_AUSENTE');
-    visible.sort((a, b) => healthPriority(a) - healthPriority(b) || a.alias.localeCompare(b.alias));
+    const visible = rows.filter(d => filter === 'all' || filter === 'issues' && (healthPriority(d) < 2 || d.association === 'PLACA_AUSENTE') || filter === 'internet' && d.network === 'SIN_INTERNET' || filter === 'absent' && d.association === 'PLACA_AUSENTE');
+    visible.sort((a, b) => healthPriority(a) - healthPriority(b) || deviceDisplayName(a).localeCompare(deviceDisplayName(b), 'es'));
+
     $('health-rows').replaceChildren(...visible.map(d => {
         const tr = document.createElement('tr');
         tr.dataset.health = healthPriority(d);
-        for (const value of [d.alias + ' · ' + (d.tile || d.id),
-            '🔌 ' + healthLabels[d.connection] + (d.persistent ? ' · Fallo persistente' : ''),
-            '🌐 ' + (d.slow ? 'Internet lento' : d.probe === 'ping_ok' && d.network === 'CON_INTERNET' ? 'Con internet (ping)' : healthLabels[d.network]),
-            healthLabels[d.association], connectionAge(d.last_adb_connection), connectionAge(d.last_seen), d.attempts + '/' + health.limit]) {
+        for (const value of [deviceDisplayName(d) + ' · ' + (d.tile || d.id), '🔌 ' + healthLabels[d.connection] + (d.persistent ? ' · Fallo persistente' : ''), '🌐 ' + (d.slow ? 'Internet lento' : d.probe === 'ping_ok' && d.network === 'CON_INTERNET' ? 'Con internet (ping)' : healthLabels[d.network]), healthLabels[d.association], connectionAge(d.last_adb_connection), connectionAge(d.last_seen), d.attempts + '/' + health.limit]) {
             const td = tr.insertCell();
             td.textContent = value;
         }
+        {
+            const copyAddress = document.createElement('button');
+            copyAddress.type = 'button';
+            copyAddress.className = 'secondary';
+            copyAddress.textContent = 'Copiar IP:puerto';
+            copyAddress.setAttribute('aria-label', 'Copiar IP y puerto de ' + deviceDisplayName(d));
+            copyAddress.disabled = !d.adb_address;
+            copyAddress.title = d.adb_address || 'El panel aún no tiene una dirección TCP confirmada para esta placa.';
+            copyAddress.addEventListener('click', async () => {
+                try {
+                    await navigator.clipboard.writeText(d.adb_address);
+                    copyAddress.textContent = 'Copiado';
+                } catch {
+                    window.prompt('Copia la IP y el puerto de la placa:', d.adb_address);
+                }
+            });
+            tr.cells[1].append(' ', copyAddress);
+        }
+        if (d.panda_name && d.alias && d.alias !== d.panda_name) {
+            tr.cells[0].title = 'Alias local: ' + d.alias;
+        }
+        tr.cells[0].append(document.createElement('br'), renderVpnControl(d));
         const controls = tr.insertCell();
         const retry = document.createElement('button');
         retry.textContent = 'Reintentar ahora';
@@ -177,11 +247,10 @@ function renderHealth() {
         retry.onclick = async () => {
             retry.disabled = true;
             try {
-                const res = await fetch('/api/device-health/' + encodeURIComponent(d.id) + '/retry',
-                    {method: 'POST', headers: {'X-Lab-Action': 'reconnect'}});
+                const res = await fetch('/api/device-health/' + encodeURIComponent(d.id) + '/retry', {method: 'POST', headers: {'X-Lab-Action': 'reconnect'}});
                 if (!res.ok) throw Error('No se pudo programar el reintento.');
                 $('health-detail').hidden = false;
-                $('health-detail').textContent = 'Reintento solicitado para ' + d.alias;
+                $('health-detail').textContent = 'Reintento solicitado para ' + deviceDisplayName(d);
             } catch (err) { $('error').textContent = err.message; }
             finally { retry.disabled = false; }
         };
@@ -205,93 +274,332 @@ function renderHealthDetail() {
     if (!d) return;
     $('health-detail').hidden = false;
     $('health-detail').textContent = [
-        d.alias + ' · ' + d.id,
+        deviceDisplayName(d) + ' · ' + d.id,
         'Motivo: ' + d.reason,
-        ...(recoverySteps[d.recovery] ? [recoverySteps[d.recovery],
-            'Después de escanear, pulsa Reintentar ahora para comprobar la identidad en vivo.'] : []),
-        ...d.history.slice().reverse().map(h =>
-            date(h.timestamp) + ' | ' + h.attempt + '/' + health.limit + ' | ' +
-            h.result + ' | ' + h.reason + ' | ' + h.duration_ms + ' ms')
+        ...(recoverySteps[d.recovery] ? [recoverySteps[d.recovery], 'Después de escanear, pulsa Reintentar ahora para comprobar la identidad en vivo.'] : []),
+        ...d.history.slice().reverse().map(h => date(h.timestamp) + ' | ' + h.attempt + '/' + health.limit + ' | ' + h.result + ' | ' + h.reason + ' | ' + h.duration_ms + ' ms')
     ].join('\n');
 }
 async function refreshHealth() {
     try {
         const status = await api('/api/estado-global');
         health = status.panda;
-        $('proxy-audit').textContent = status.proxy.configuration === 'valida'
-            ? 'Proxy: configuración válida · salida desde Android sin acreditar'
-            : 'Proxy: configuración sin validar';
+        vpnCatalogAvailable = status.vpn_catalog_available === true;
+        if($('proxy-audit')) $('proxy-audit').textContent = status.proxy.configuration === 'valida' ? 'Proxy: configuración válida · salida desde Android sin acreditar' : 'Proxy: configuración sin validar';
         const counts = status.telemetry.counts;
-        $('telemetry-summary').textContent = counts
-            ? 'Último estado registrado: ' + counts.OK + ' OK · ' + counts.BLOQUEADA
-              + ' bloqueadas · ' + counts.ERROR + ' con error. Hoy: '
-              + status.telemetry.daily.scrolls + ' scrolls · ' + status.telemetry.daily.frenos + ' frenos'
-            : 'Historial local sin datos disponibles';
+        if($('telemetry-summary')) $('telemetry-summary').textContent = counts ? 'Último estado registrado: ' + counts.OK + ' OK · ' + counts.BLOQUEADA + ' bloqueadas · ' + counts.ERROR + ' con error. Hoy: ' + status.telemetry.daily.scrolls + ' scrolls · ' + status.telemetry.daily.frenos + ' frenos' : 'Historial local sin datos disponibles';
         renderHealth();
     } catch {
-        for (const id of ['live-online', 'live-absent', 'live-recovery']) $(id).textContent = '—';
-        $('live-at').textContent = 'Inventario en vivo no disponible.';
-        $('proxy-audit').textContent = 'Proxy: lectura no disponible';
-        $('network-evidence').textContent = 'Comprobaciones desde Android no disponibles.';
-        $('telemetry-summary').textContent = 'Historial local: lectura no disponible';
-        $('health-summary').textContent = 'Sin respuesta del panel. Los datos visibles pueden estar desactualizados.';
+        vpnCatalogAvailable = false;
+        for (const id of ['live-online', 'live-absent', 'live-recovery']) if($(id)) $(id).textContent = '—';
+        if($('live-at')) $('live-at').textContent = 'Inventario en vivo no disponible.';
+        if($('proxy-audit')) $('proxy-audit').textContent = 'Proxy: lectura no disponible';
+        if($('network-evidence')) $('network-evidence').textContent = 'Comprobaciones desde Android no disponibles.';
+        if($('telemetry-summary')) $('telemetry-summary').textContent = 'Historial local: lectura no disponible';
+        if($('health-summary')) $('health-summary').textContent = 'Sin respuesta del panel. Los datos visibles pueden estar desactualizados.';
     } finally {
         setTimeout(refreshHealth, 3000);
     }
 }
-$('health-filter').addEventListener('change', renderHealth);
+if($('health-filter')) $('health-filter').addEventListener('change', renderHealth);
 refreshHealth();
+refresh();
 
 // ==========================================
-// NUEVAS FUNCIONES DE OPERADOR (Añadidas)
+// LÓGICA DE OPERADOR Y TELEMETRÍA
 // ==========================================
+
+function toggleModo() {
+    const modo = document.querySelector('input[name="modo"]:checked').value;
+    if($('modo-tanda')) $('modo-tanda').style.display = modo === 'tanda' ? 'block' : 'none';
+    if($('modo-dirigida')) $('modo-dirigida').style.display = modo === 'dirigida' ? 'block' : 'none';
+}
+
+let consoleTimer = null;
+let consoleLoading = false;
+let consoleGeneration = 0;
+let consoleRequest = null;
+
+function renderBatchProgress(progress, running = false) {
+    const panel = $('tanda-progreso');
+    if (!panel) return;
+    panel.hidden = !progress;
+    if (!progress) return;
+    const bar = $('tanda-barra');
+    bar.max = progress.total || 1;
+    bar.value = progress.terminadas;
+    let text = progress.terminadas + ' de ' + progress.total + ' placas terminadas · ' +
+        progress.exitos + ' exitosas';
+    if (progress.reporte) text += ' · Reporte: ' + progress.reporte;
+    else if (!running) text += ' · La ejecución terminó sin reporte final.';
+    const label = $('tanda-estado');
+    if (label.textContent !== text) label.textContent = text;
+}
+
+function startExecutionConsole(requestId = null) {
+    clearTimeout(consoleTimer);
+    consoleRequest = requestId;
+    const generation = ++consoleGeneration;
+    if (requestId) {
+        $('consola-output').replaceChildren();
+        renderBatchProgress(null);
+        $('consola-estado').textContent = 'Esperando la salida del calentador…';
+    }
+    pollExecutionConsole(generation);
+}
+
+async function pollExecutionConsole(generation) {
+    if (generation !== consoleGeneration || !$('consola-output')) return;
+    if (consoleLoading) {
+        consoleTimer = setTimeout(() => pollExecutionConsole(generation), 1500);
+        return;
+    }
+    consoleLoading = true;
+    let keepPolling = true;
+    try {
+        const result = await api('/api/actions/consola');
+        if (generation !== consoleGeneration) return;
+        if (consoleRequest && consoleRequest !== result.request_id) {
+            if (!sendingLaunch && Date.now() >= launchConfirmationDeadline) {
+                $('consola-estado').textContent = 'El servidor no tiene registrada esta orden.';
+                keepPolling = false;
+            }
+            return;
+        }
+        renderBatchProgress(result.progreso, result.running);
+        const output = $('consola-output');
+        const errors = new Set(result.errores);
+        const lines = result.lineas.map((text, index) => {
+            const line = document.createElement('span');
+            if (errors.has(index)) line.className = 'consola-error';
+            line.textContent = text + '\n';
+            return line;
+        });
+        output.replaceChildren(...lines);
+        output.scrollTop = output.scrollHeight;
+        $('consola-estado').textContent = result.request_id ? result.mensaje : 'Esperando una ejecución.';
+        keepPolling = result.running;
+    } catch {
+        if (generation === consoleGeneration) {
+            $('consola-estado').textContent = 'Conexión interrumpida. Reintentando…';
+        }
+    } finally {
+        consoleLoading = false;
+        if (generation === consoleGeneration && keepPolling) {
+            consoleTimer = setTimeout(() => pollExecutionConsole(generation), 1500);
+        }
+    }
+}
+
+let launchRequest = null;
+let sendingLaunch = false;
+let checkingLaunch = false;
+let launchConfirmationDeadline = 0;
+
+function showLaunchStatus(message, color) {
+    const indicator = $('status-calentador');
+    if (!indicator) return;
+    indicator.textContent = message;
+    indicator.style.color = color;
+}
+
+async function checkLaunchStatus() {
+    const id = launchRequest;
+    if (!id || sendingLaunch || checkingLaunch) return;
+    checkingLaunch = true;
+    try {
+        const status = await api('/api/calentamiento');
+        if (launchRequest !== id) return;
+        if (status.request_id !== id) {
+            if (Date.now() >= launchConfirmationDeadline) {
+                showLaunchStatus(status.status === 'running' ?
+                    'El servidor reporta otra ejecución. Esta orden sigue sin confirmarse.' :
+                    'El servidor responde, pero no tiene registrada esta orden.', '#8a4b08');
+            }
+            return;
+        }
+        showLaunchStatus(status.mensaje, {running: '#1660a7', completed: 'green', error: 'red'}[status.status]);
+        if (status.status !== 'running') {
+            launchRequest = null;
+            cargarTelemetria();
+        }
+    } catch {
+        if (launchRequest === id && Date.now() >= launchConfirmationDeadline) {
+            showLaunchStatus('El servidor no responde. No se puede confirmar esta orden.', '#8a4b08');
+        }
+    } finally {
+        checkingLaunch = false;
+    }
+}
+
+async function postLaunch(payload) {
+    const response = await fetch('/api/actions/lanzar-calentador', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(8000),
+    });
+    const text = await response.text();
+    let data;
+    try {
+        data = JSON.parse(text);
+    } catch (error) {
+        if (response.ok) throw error;
+        data = {};
+    }
+    return { response, data };
+}
 
 async function iniciarCalentamientoReal() {
-    const limiteInput = document.getElementById('limite-placas');
-    const limite = parseInt(limiteInput.value, 10);
-    const statusText = document.getElementById('status-calentador');
+    const modo = document.querySelector('input[name="modo"]:checked').value;
+    if (sendingLaunch) return;
 
-    if (isNaN(limite) || limite < 1) {
-        alert("Por favor, introduce un número válido de placas.");
-        return;
+    let payload = {};
+    let mensajeConfirm = "";
+
+    if (modo === 'dirigida') {
+        const serial = document.getElementById('serial-especifico').value.trim();
+        if (!serial) {
+            alert("Por favor, introduce el serial de la placa.");
+            return;
+        }
+        payload.serial_especifico = serial;
+        mensajeConfirm = `¿Iniciar prueba dirigida en la placa ${serial}?`;
+    } else {
+        const limite = parseInt(document.getElementById('limite-placas').value, 10);
+        if (isNaN(limite) || limite < 1) {
+            alert("Por favor, introduce un número válido de placas.");
+            return;
+        }
+        payload.limite = limite;
+        mensajeConfirm = `¿Iniciar calentamiento en ${limite} placas al azar?`;
     }
 
-    if (!confirm(`¿Estás seguro de que quieres iniciar el calentamiento real en ${limite} placas?`)) {
+    const videos = $(modo === 'dirigida' ? 'videos-placa-dirigida' : 'videos-placa').valueAsNumber;
+    if (!Number.isInteger(videos) || videos < 1 || videos > 100) {
+        showLaunchStatus('Introduce una cantidad de videos entre 1 y 100.', 'red');
         return;
     }
+    payload.videos = videos;
+    if (!confirm(mensajeConfirm + ' Máximo de videos por placa: ' + videos + '.')) return;
 
-    statusText.textContent = "Iniciando calentador...";
-    statusText.style.color = "#d32f2f";
-
+    sendingLaunch = true;
+    showLaunchStatus('Comprobando el servidor…', '#1660a7');
     try {
-        const response = await fetch('/api/actions/lanzar-calentador', {
-            method: 'POST',
-            headers: { 
-                'Content-Type': 'application/json',
-                'X-Lab-Action': 'synthetic'
-            },
-            body: JSON.stringify({ limite: limite })
-        });
+        const initial = await api('/api/calentamiento');
+        if (initial.status === 'running') {
+            showLaunchStatus('Ya hay un calentamiento en ejecución.', '#8a4b08');
+            return;
+        }
+        if (!initial.launch_token) {
+            showLaunchStatus('El servidor necesita la actualización del panel antes de lanzar.', 'red');
+            return;
+        }
+        launchRequest = crypto.randomUUID();
+        launchConfirmationDeadline = Date.now() + 25000;
+        payload.request_id = launchRequest;
+        payload.launch_token = initial.launch_token;
+        startExecutionConsole(launchRequest);
+        showLaunchStatus('Enviando orden…', '#1660a7');
 
-        const data = await response.json();
-
+        let result;
+        try {
+            result = await postLaunch(payload);
+        } catch (error) {
+            console.warn('Panel: sin respuesta del lanzamiento', payload.request_id, error.name);
+            showLaunchStatus('Sin respuesta. Recuperando la misma orden…', '#8a4b08');
+            result = await postLaunch(payload);
+        }
+        const { response, data } = result;
         if (response.ok) {
-            statusText.textContent = "✅ " + data.mensaje + " (Revisa la ventana negra de consola).";
-            statusText.style.color = "green";
+            showLaunchStatus(data.mensaje || 'Orden recibida.', '#1660a7');
         } else {
-            statusText.textContent = "❌ Error: " + (data.detail || data.mensaje || "Desconocido");
-            statusText.style.color = "red";
+            launchRequest = null;
+            ++consoleGeneration;
+            clearTimeout(consoleTimer);
+            $('consola-estado').textContent = 'El servidor rechazó la orden.';
+            showLaunchStatus(typeof data.detail === 'string' ? data.detail :
+                data.mensaje || 'Solicitud rechazada (HTTP ' + response.status + ').', 'red');
         }
     } catch (error) {
-        statusText.textContent = "❌ Error de red: " + error.message;
-        statusText.style.color = "red";
+        if (payload.request_id) {
+            console.warn('Panel: lanzamiento sin respuesta', payload.request_id, error.name);
+            showLaunchStatus('Sin confirmación del lanzamiento. Consultando el estado…', '#8a4b08');
+        } else {
+            showLaunchStatus('El servidor no respondió a la comprobación. No se envió la orden.', 'red');
+        }
+    } finally {
+        sendingLaunch = false;
+        checkLaunchStatus();
+    }
+}
+
+setInterval(checkLaunchStatus, 3000);
+
+async function cargarTelemetria() {
+    try {
+        const response = await fetch('/api/telemetria');
+        const result = await response.json();
+        const tbody = document.getElementById('telemetria-rows');
+
+        if (!tbody) return;
+
+        if (result.status !== 'ok' || !result.data || Object.keys(result.data).length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 20px; color: #94a3b8;">Sin datos de telemetría aún.</td></tr>';
+            if(document.getElementById('total-scrolls')) document.getElementById('total-scrolls').textContent = '0';
+            if(document.getElementById('total-likes')) document.getElementById('total-likes').textContent = '0';
+            if(document.getElementById('total-comentarios')) document.getElementById('total-comentarios').textContent = '0';
+            if(document.getElementById('total-frenos')) document.getElementById('total-frenos').textContent = '0';
+            return;
+        }
+
+        let html = '';
+        let sumScrolls = 0;
+        let sumLikes = 0;
+        let sumComentarios = 0;
+        let sumFrenos = 0;
+
+        for (const [serial, info] of Object.entries(result.data)) {
+            let color = "#333";
+            if (info.estado_actual === "OK") color = "#10b981";
+            if (info.estado_actual === "BLOQUEADA") color = "#ef4444";
+            if (info.estado_actual === "ERROR") color = "#f59e0b";
+
+            const scrolls = info.total_scrolls_hoy || 0;
+            const likes = info.total_likes_hoy || 0;
+            const comentarios = info.total_comentarios_hoy || 0;
+            const frenos = info.total_frenos_hoy || 0;
+
+            sumScrolls += scrolls;
+            sumLikes += likes;
+            sumComentarios += comentarios;
+            sumFrenos += frenos;
+
+            html += `
+                <tr style="border-bottom: 1px solid #eee;">
+                    <td style="padding: 10px; font-family: monospace; color: #1e293b;">${serial}</td>
+                    <td style="padding: 10px; font-weight: bold; color: ${color};">${info.estado_actual || '--'}</td>
+                    <td style="padding: 10px; color: #1e293b;">${scrolls}</td>
+                    <td style="padding: 10px; color: #be185d; font-weight: bold;">${likes}</td>
+                    <td style="padding: 10px; color: #166534; font-weight: bold;">${comentarios}</td>
+                    <td style="padding: 10px; color: #1e293b;">${frenos}</td>
+                </tr>
+            `;
+        }
+        tbody.innerHTML = html;
+
+        if(document.getElementById('total-scrolls')) document.getElementById('total-scrolls').textContent = sumScrolls;
+        if(document.getElementById('total-likes')) document.getElementById('total-likes').textContent = sumLikes;
+        if(document.getElementById('total-comentarios')) document.getElementById('total-comentarios').textContent = sumComentarios;
+        if(document.getElementById('total-frenos')) document.getElementById('total-frenos').textContent = sumFrenos;
+
+    } catch (error) {
+        console.error("Error cargando telemetría:", error);
     }
 }
 
 async function reiniciarPanelReal() {
-    if (!confirm("¿Seguro que quieres reiniciar el servidor del panel? Se desconectará por unos segundos.")) {
-        return;
-    }
+    if (!confirm("¿Seguro que quieres reiniciar el servidor del panel? Se desconectará por unos segundos.")) return;
 
     const statusText = document.getElementById('status-reinicio');
     statusText.textContent = "Enviando orden de reinicio...";
@@ -308,11 +616,7 @@ async function reiniciarPanelReal() {
         if (response.ok) {
             statusText.textContent = "✅ " + data.mensaje;
             statusText.style.color = "green";
-            
-            // Esperamos 5 segundos y recargamos la página
-            setTimeout(() => {
-                window.location.reload();
-            }, 5000);
+            setTimeout(() => window.location.reload(), 5000);
         } else {
             statusText.textContent = "❌ Error: " + (data.detail || data.mensaje);
             statusText.style.color = "red";
@@ -322,3 +626,23 @@ async function reiniciarPanelReal() {
         statusText.style.color = "red";
     }
 }
+
+// Iniciar la carga automática de telemetría cada 5 segundos
+document.addEventListener('DOMContentLoaded', () => {
+    $('iniciar-calentamiento')?.addEventListener('click', iniciarCalentamientoReal);
+    $('reiniciar-panel')?.addEventListener('click', reiniciarPanelReal);
+    document.querySelectorAll('input[name="modo"]').forEach(input =>
+        input.addEventListener('change', toggleModo));
+    if (location.hash === '#operador') startExecutionConsole();
+    window.addEventListener('hashchange', () => {
+        if (location.hash === '#operador' && !consoleRequest) startExecutionConsole();
+    });
+
+    cargarTelemetria();
+    setInterval(() => {
+        const operadorTab = document.getElementById('operador');
+        if (operadorTab && !operadorTab.hidden) {
+            cargarTelemetria();
+        }
+    }, 5000);
+});

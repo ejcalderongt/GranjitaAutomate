@@ -1,22 +1,30 @@
 """Loopback laboratory panel: sanitized evidence and synthetic checks only."""
 import asyncio
-from contextlib import asynccontextmanager
+from collections import deque
+from contextlib import asynccontextmanager, closing
+from ipaddress import ip_address
 import json
+import logging
+import os
+import sys
 from pathlib import Path
 import re
 import sqlite3
 import subprocess
+from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel, Field, StrictBool
+from core.device_map import _derive_ref
 from config.farm_policy import FarmPolicy
 from config.farm_preflight import load_synthetic_fixture, run_farm_preflight, write_evidence
-from core.device_aliases import read_aliases
+from core.device_aliases import ALIAS_DB, read_aliases
 from core.panda_lab_status import read_dashboard
-from scripts.auditoria_integrada import TELEMETRY, proxy_status, telemetry_status
+from scripts.auditoria_integrada import proxy_status, telemetry_status
 
+LOGGER = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
 SAFE_NAME = re.compile(r'farm_preflight_[A-Za-z0-9_-]{1,100}\.json')
 
@@ -25,9 +33,58 @@ SAFE_NAME = re.compile(r'farm_preflight_[A-Za-z0-9_-]{1,100}\.json')
 # ==========================================
 RUTA_SCRIPT_CALENTADOR = r"C:\Users\labor\OneDrive\Documents\calentador.py"
 RUTA_SCRIPT_REINICIO = r"C:\dev\Framwork\framework\scripts\reiniciar_panel.ps1"
+RUTA_TELEMETRIA = Path(r"C:\Users\labor\OneDrive\Documents\data\estado_placas.json")
 
 class LanzarRequest(BaseModel):
-    limite: int = 2
+    videos: int = Field(default=1, ge=1, le=100, strict=True)
+    request_id: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
+    launch_token: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
+    limite: int | None = Field(default=None, ge=1)
+    serial_especifico: str | None = None
+
+class DeviceVpnRequest(BaseModel):
+    configured: StrictBool | None
+
+
+def read_device_vpn(path):
+    if not path.is_file():
+        return {}
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_vpn'").fetchone():
+            return {}
+        return {ref: bool(value) for ref, value in db.execute(
+            "SELECT device_ref, configured FROM device_vpn"
+        )}
+
+
+def save_device_vpn(path, ref, configured):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("""CREATE TABLE IF NOT EXISTS device_vpn (
+            device_ref TEXT PRIMARY KEY NOT NULL,
+            configured INTEGER NOT NULL CHECK (configured IN (0, 1))
+        )""")
+        if configured is None:
+            db.execute("DELETE FROM device_vpn WHERE device_ref = ?", (ref,))
+        else:
+            db.execute("""INSERT INTO device_vpn (device_ref, configured) VALUES (?, ?)
+                ON CONFLICT (device_ref) DO UPDATE SET configured = excluded.configured""", (ref, configured))
+
+
+def device_tcp_address(transport):
+    if not isinstance(transport, str):
+        return None
+    host, separator, port = transport.rpartition(":")
+    if not separator or not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+        return None
+    try:
+        address = ip_address(host[1:-1] if host.startswith("[") and host.endswith("]") else host)
+    except ValueError:
+        return None
+    if address.version == 6:
+        return f"[{address}]:{port}"
+    return f"{address}:{port}"
+
 
 def safe_evidence(path):
     if path.is_symlink() or not SAFE_NAME.fullmatch(path.name) or path.stat().st_size > 1_000_000:
@@ -56,6 +113,57 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     state = {'status': 'idle', 'reason': 'Ready for synthetic checks', 'last_check': None}
     task = None
     health_wake = asyncio.Event()
+    process = None
+    launch_token = str(uuid4())
+    console_lines = deque(maxlen=100)
+    console_lock = Lock()
+    batch_progress = {}
+    console_drained = Event()
+    console_drained.set()
+
+    def capture_console(stream, drained):
+        in_traceback = False
+        try:
+            with stream:
+                for raw in iter(lambda: stream.readline(8192), ""):
+                    line = raw.rstrip("\r\n")
+                    if not line:
+                        continue
+                    if line.startswith("TANDA_PROGRESO "):
+                        try:
+                            progress = json.loads(line.removeprefix("TANDA_PROGRESO "))
+                            counts = (progress["exitos"], progress["terminadas"], progress["total"])
+                            if (all(type(value) is int for value in counts)
+                                    and 0 <= counts[0] <= counts[1] <= counts[2]
+                                    and progress["estado"] in ("en_curso", "finalizada")):
+                                report = progress.get("reporte")
+                                with console_lock:
+                                    batch_progress.update(
+                                        exitos=counts[0], terminadas=counts[1], total=counts[2],
+                                        estado=progress["estado"],
+                                        reporte=report if isinstance(report, str) and
+                                        re.fullmatch(r"tanda-[a-f0-9]{32}\.json", report) else None,
+                                    )
+                        except (ValueError, TypeError, KeyError):
+                            pass
+                        continue
+                    line = re.sub(r"\bsk-[A-Za-z0-9_-]{8,}", "[credencial oculta]", line)
+                    if line.startswith("Traceback (most recent call last):"):
+                        in_traceback = True
+                    error = in_traceback or bool(re.search(
+                        r"\berror\b|\bfall[óo]\b|\bexception\b", line, re.IGNORECASE
+                    ))
+                    with console_lock:
+                        console_lines.append((line, error))
+                    if in_traceback and re.match(r"^[A-Za-z_][\w.]*:", line):
+                        in_traceback = False
+        except (OSError, ValueError):
+            with console_lock:
+                console_lines.append(("No se pudo leer la salida completa del proceso.", True))
+        finally:
+            drained.set()
+
+    heating = {"status": "idle", "mensaje": "Listo"}
 
     async def synthetic_check():
         fixture = load_synthetic_fixture(ROOT / 'tests/fixtures/farm_stage3.json')
@@ -104,11 +212,21 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
             return JSONResponse({'detail': 'Loopback host required'}, status_code=403)
         origin = request.headers.get('origin')
         if origin and origin.rstrip('/') != str(request.base_url).rstrip('/'):
-            return JSONResponse({'detail': 'Origin not authorized'}, status_code=403)
-        response = await call_next(request)
+            LOGGER.warning("panel_http denied method=%s path=%s reason=origin",
+                           request.method, request.url.path)
+            return JSONResponse({'detail': 'El origen de la solicitud no está autorizado.'}, status_code=403)
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            LOGGER.error("panel_http exception method=%s path=%s type=%s",
+                         request.method, request.url.path, type(exc).__name__)
+            raise
+        if request.url.path.startswith('/api/') and (response.status_code >= 400 or request.method != 'GET'):
+            LOGGER.info("panel_http method=%s path=%s status=%s",
+                        request.method, request.url.path, response.status_code)
         response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
-        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'"
+        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'sha256-q1lCRuYzQ9TwMdxyf0j8911Xc2755jb0WsdeBNQj3qc='; frame-ancestors 'none'"
         return response
 
     def evidence_path(name):
@@ -145,13 +263,64 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     async def health():
         return device_health.snapshot() if device_health else {'devices': [], 'limit': 5}
 
+    def device_panda_metadata(snapshot):
+        salt = os.environ.get("PANDA_DEVICE_SALT")
+        if not salt or device_health is None or snapshot.get("error") or not snapshot.get("checked_at"):
+            return {}
+        with device_health.lock:
+            if device_health.error or device_health.checked != snapshot["checked_at"]:
+                return {}
+            metadata = {}
+            for serial, record in device_health.known.items():
+                try:
+                    ref = _derive_ref(serial, salt)
+                except ValueError:
+                    continue
+                current = device_health.rows.get(ref)
+                if current is None:
+                    continue
+                name = record.get("nombre_panda")
+                name = " ".join(name.split()) if isinstance(name, str) else ""
+                address = (device_tcp_address(record.get("transporte"))
+                           if current.get("association") == "ASOCIADA" else None)
+                metadata[ref] = {"panda_name": name or None, "adb_address": address}
+            return metadata
+
     @app.get('/api/estado-global')
     async def global_status():
         proxy, telemetry = await asyncio.gather(
             asyncio.to_thread(proxy_status),
-            asyncio.to_thread(telemetry_status, TELEMETRY),
+            asyncio.to_thread(telemetry_status, RUTA_TELEMETRIA),
         )
-        return {'panda': await health(), 'proxy': proxy, 'telemetry': telemetry}
+        snapshot = await health()
+        metadata = device_panda_metadata(snapshot)
+        try:
+            vpn_flags = await asyncio.to_thread(read_device_vpn, root / ALIAS_DB)
+        except (OSError, sqlite3.Error):
+            vpn_flags = None
+        for device in snapshot["devices"]:
+            device["vpn_configured"] = vpn_flags.get(device["id"], False) if vpn_flags is not None else None
+            panda = metadata.get(device["id"], {})
+            device["adb_address"] = panda.get("adb_address")
+            device["panda_name"] = panda.get("panda_name")
+        return {'panda': snapshot, 'proxy': proxy, 'telemetry': telemetry,
+                'vpn_catalog_available': vpn_flags is not None}
+
+    @app.put('/api/device-health/{ref}/vpn')
+    async def update_device_vpn(ref: str, body: DeviceVpnRequest, request: Request):
+        if request.headers.get('X-Lab-Action') != 'device-vpn':
+            raise HTTPException(403)
+        if not re.fullmatch(r"[0-9a-f]{16}", ref):
+            raise HTTPException(404, "Placa desconocida.")
+        snapshot = await health()
+        if not any(device["id"] == ref for device in snapshot["devices"]):
+            raise HTTPException(404, "Placa desconocida.")
+        try:
+            await asyncio.to_thread(save_device_vpn, root / ALIAS_DB, ref, body.configured)
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, "No se pudo guardar el catálogo VPN.") from None
+        return {"vpn_configured": body.configured is True}
+
 
     @app.post('/api/device-health/{ref}/retry')
     async def retry_device(ref: str, request: Request):
@@ -181,6 +350,155 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
         except (ValueError, OSError):
             raise HTTPException(404, 'Evidence not available') from None
 
+    def heating_status():
+        if process is not None and heating["status"] == "running":
+            code = process.poll()
+            if code is not None:
+                LOGGER.info("heating_finished request=%s exit_code=%s", heating.get("request_id"), code)
+            if code == 0:
+                heating.update(status="completed", mensaje="Calentamiento completado")
+            elif code is not None:
+                heating.update(status="error", mensaje=f"El calentador terminó con código {code}.")
+        return dict(heating)
+
+    @app.get('/api/calentamiento')
+    async def calentamiento():
+        return {**heating_status(), "launch_token": launch_token}
+
+    @app.post('/api/actions/lanzar-calentador')
+    async def lanzar_calentador(req: LanzarRequest):
+        nonlocal process, console_drained, launch_token
+        previous = heating_status()
+        if req.request_id and previous.get("request_id") == req.request_id:
+            return {"status": "ok", "execution_status": previous["status"], "mensaje": previous["mensaje"]}
+        if req.launch_token is not None and req.launch_token != launch_token:
+            raise HTTPException(409, "El estado del servidor cambió. Revisa el panel antes de enviar otra orden.")
+        if previous["status"] == "running" or not console_drained.is_set():
+            raise HTTPException(409, "Ya hay un calentamiento en ejecución.")
+        serial = (req.serial_especifico or "").strip()
+        if req.serial_especifico is not None:
+            if req.limite is not None or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", serial):
+                raise HTTPException(422, "Introduce un serial válido para la prueba dirigida.")
+            options = ["--serial", serial]
+        elif req.limite is not None:
+            options = ["--limite", str(req.limite)]
+        else:
+            raise HTTPException(422, "Indica el límite de placas o el serial.")
+        options.extend(["--videos", str(req.videos)])
+        request_id = req.request_id or str(uuid4())
+        launch_token = str(uuid4())
+        LOGGER.info("heating_requested request=%s mode=%s", request_id, options[0])
+        with console_lock:
+            console_lines.clear()
+            batch_progress.clear()
+        try:
+            process = subprocess.Popen(
+                [sys.executable, "-u", RUTA_SCRIPT_CALENTADOR, *options],
+                cwd=str(Path(RUTA_SCRIPT_CALENTADOR).parent),
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding="utf-8", errors="replace", bufsize=1,
+                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except OSError as exc:
+            LOGGER.error("heating_start_failed request=%s errno=%s", request_id, exc.errno)
+            heating.update(status="error", mensaje="No se pudo iniciar el calentador.", request_id=request_id)
+            with console_lock:
+                console_lines.append((heating["mensaje"], True))
+            raise HTTPException(500, heating["mensaje"]) from None
+        console_drained = Event()
+        Thread(target=capture_console, args=(process.stdout, console_drained), daemon=True).start()
+        heating.update(status="running", mensaje="Calentamiento en ejecución", request_id=request_id)
+        LOGGER.info("heating_started request=%s pid=%s", request_id, process.pid)
+        return {"status": "ok", "execution_status": "running", "mensaje": heating["mensaje"]}
+
+    @app.get('/api/actions/consola')
+    async def consola():
+        status = heating_status()
+        running = status["status"] == "running" or not console_drained.is_set()
+        with console_lock:
+            entries = list(console_lines)
+            progress = dict(batch_progress) if batch_progress else None
+        return {
+            "lineas": [line for line, _ in entries],
+            "progreso": progress,
+            "errores": [index for index, (_, error) in enumerate(entries) if error],
+            "running": running,
+            **status,
+        }
+
+    @app.get('/api/placas-conectadas')
+    async def placas_conectadas():
+        salt = os.environ.get("PANDA_DEVICE_SALT")
+        if device_health is None or not salt:
+            return {"seriales": [], "disponible": False}
+        # El monitor publica la asociación por referencia y conserva los seriales en known.
+        with device_health.lock:
+            if device_health.error or not device_health.checked:
+                return {"seriales": [], "disponible": False}
+            seriales = [
+                serial for serial in device_health.known
+                if device_health.rows.get(_derive_ref(serial, salt), {}).get("association") == "ASOCIADA"
+            ]
+        return {"seriales": sorted(seriales), "disponible": True}
+
+    @app.post('/api/actions/reiniciar-panel')
+    async def reiniciar_panel(request: Request):
+        if request.url.hostname not in ('localhost', '127.0.0.1', '::1'):
+            raise HTTPException(403, 'Solo localhost')
+        if heating_status()["status"] == "running":
+            raise HTTPException(409, "Espera a que termine el calentamiento.")
+        try:
+            subprocess.Popen(
+                ["powershell", "-ExecutionPolicy", "Bypass", "-File", RUTA_SCRIPT_REINICIO],
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            )
+            return JSONResponse(status_code=200, content={
+                "status": "ok", 
+                "mensaje": "Rutina de reinicio lanzada. El servidor se reiniciará en unos segundos."
+            })
+        except Exception as e:
+            return JSONResponse(status_code=500, content={"status": "error", "mensaje": str(e)})
+
+    @app.get('/api/telemetria')
+    async def get_telemetria():
+        def read():
+            try:
+                return json.loads(RUTA_TELEMETRIA.read_text(encoding="utf-8-sig"))
+            except FileNotFoundError:
+                return {}
+
+        try:
+            data = await asyncio.to_thread(read)
+        except (OSError, ValueError):
+            return {"status": "error", "mensaje": "No se pudo leer la telemetría."}
+        if not isinstance(data, dict):
+            return {"status": "error", "mensaje": "Formato de telemetría inválido."}
+
+        def count(value):
+            return value if type(value) is int and value >= 0 else 0
+
+        placas = [
+            {
+                "serial": serial,
+                "estado": str(row.get("estado_actual") or "DESCONOCIDO").upper(),
+                "scrolls": count(row.get("total_scrolls_hoy")),
+                "frenos": count(row.get("total_frenos_hoy")),
+                "ultimo_evento": row.get("ultima_vez_visto") or row.get("ultimo_evento") or row.get("ultimo_scroll"),
+            }
+            for serial, row in sorted(data.items()) if isinstance(row, dict)
+        ]
+        return {
+            "status": "ok" if placas else "vacio",
+            "data": data,
+            "placas": placas,
+            "resumen": {
+                "scrolls": sum(row["scrolls"] for row in placas),
+                "frenos": sum(row["frenos"] for row in placas),
+                "errores": sum(row["estado"] == "ERROR" for row in placas),
+            },
+        }
+
     @app.post('/api/actions/{action}')
     async def action(action: str, request: Request):
         nonlocal task
@@ -197,40 +515,9 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
         task = asyncio.create_task(work())
         return {'status': 'running'}
 
-    # ==========================================
-    # NUEVOS ENDPOINTS DE OPERADOR
-    # ==========================================
-    @app.post('/api/actions/lanzar-calentador')
-    async def lanzar_calentador(req: LanzarRequest, request: Request):
-        if request.url.hostname not in ('localhost', '127.0.0.1', '::1'):
-            raise HTTPException(403, 'Solo localhost')
-        try:
-            subprocess.Popen(
-                ["python", RUTA_SCRIPT_CALENTADOR],
-                creationflags=subprocess.CREATE_NEW_CONSOLE
-            )
-            return JSONResponse(status_code=200, content={
-                "status": "ok", 
-                "mensaje": f"Calentador iniciado en ventana externa para {req.limite} placas."
-            })
-        except Exception as e:
-            return JSONResponse(status_code=500, content={"status": "error", "mensaje": str(e)})
-
-    @app.post('/api/actions/reiniciar-panel')
-    async def reiniciar_panel(request: Request):
-        if request.url.hostname not in ('localhost', '127.0.0.1', '::1'):
-            raise HTTPException(403, 'Solo localhost')
-        try:
-            subprocess.Popen(
-                ["powershell", "-ExecutionPolicy", "Bypass", "-File", RUTA_SCRIPT_REINICIO],
-                creationflags=subprocess.CREATE_NEW_CONSOLE
-            )
-            return JSONResponse(status_code=200, content={
-                "status": "ok", 
-                "mensaje": "Rutina de reinicio lanzada. El servidor se reiniciará en unos segundos."
-            })
-        except Exception as e:
-            return JSONResponse(status_code=500, content={"status": "error", "mensaje": str(e)})
+    @app.get('/favicon.ico', include_in_schema=False)
+    async def favicon():
+        return Response(status_code=204)
 
     @app.get('/')
     async def index():
