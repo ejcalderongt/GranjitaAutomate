@@ -115,3 +115,7 @@
 - [x] Cargar y revalidar las 34 placas desde CSV con concurrencia y gate RPM.
 - [x] Ampliar SQLite privada con serial y alias, preservando filas anteriores.
 - [ ] Validar un lote fisico autorizado con las placas listas y revisar cada resultado.
+
+## 2026-12-02 - Operator proxy
+- [x] Correct installed Super Proxy package and safe ADB errors.
+- [ ] End-to-end warming remains unverified; no live run executed for this fix.

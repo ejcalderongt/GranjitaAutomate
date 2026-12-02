@@ -160,3 +160,9 @@ lista fija. Maximo cinco llamadas Vision concurrentes y gate RPM por lote;
 esto no garantiza TPM. Preflight real 34 de 34, 338 tests aprobados. El lote
 fisico sigue requiriendo execute-read-only y ready; el envio de capturas a
 OpenAI requiere ademas allow-vision-upload. Sin endpoints Panda simulados.
+
+## 2026-12-02 - Operator proxy launcher
+
+Corrected Super Proxy package in the active worker and added safe ADB failure
+reasons. Isolated device launch accepted with code 0. No warming or Vision run.
+Details: framework/docs/OPERATOR_PROXY_FIX_2026-12-02.md.

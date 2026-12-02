@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 RUTA_ADB = r"C:\Program Files (x86)\panda_android\tools\adb.exe"
 PUERTOS_ADB = ["5037", "5038"]
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
-PROXY_APP_PACKAGE = "com.superproxy"
+PROXY_APP_PACKAGE = "com.scheler.superproxy"
 MAX_WORKERS = 3 # Hasta 3 placas simult\xe1neas
 COSTO_POR_EVALUACION = 0.0002
 
@@ -46,10 +46,26 @@ if __name__ == "__main__" and not OPENAI_API_KEY:
 # ==========================================
 # 1. FUNCIONES ADB
 # ==========================================
+class AdbCommandError(RuntimeError):
+    """Safe diagnostic: never expose command arguments or raw device output."""
+
+
 def ejecutar_adb(puerto, args, timeout=10):
     comando = [RUTA_ADB, "-H", "127.0.0.1", "-P", puerto] + args
-    result = subprocess.run(comando, capture_output=True, timeout=timeout)
-    result.check_returncode()
+    try:
+        result = subprocess.run(comando, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise AdbCommandError("ADB_TIMEOUT: comando excedio el tiempo limite") from None
+    if result.returncode:
+        output = (result.stdout or b'') + (result.stderr or b'')
+        output = output.decode('utf-8', errors='replace').lower()
+        if 'device' in output and ('not found' in output or 'offline' in output):
+            reason = 'ADB_DEVICE_UNAVAILABLE: revisar conexion y servidor de la placa'
+        elif 'no activities found' in output or 'no activity found' in output:
+            reason = 'ADB_APP_NOT_FOUND: paquete sin actividad de inicio instalada'
+        else:
+            reason = 'ADB_COMMAND_FAILED: comando rechazado por Android'
+        raise AdbCommandError(f'{reason} (codigo {result.returncode})') from None
     return result
 
 def preparar_proxy_app(puerto, serial):
@@ -259,8 +275,9 @@ def procesar_placa(puerto, serial, videos_por_placa):
             stats['exitos'] += 1
     except Exception as error:
         stats['errores'] += 1
-        record(AUDIT, serial, 'stopped', type(error).__name__, run_id=RUN_ID)
-        print(f'[{serial}] Placa detenida: {type(error).__name__}; revisar auditoria de navegacion', flush=True)
+        reason = str(error) if isinstance(error, AdbCommandError) else type(error).__name__
+        record(AUDIT, serial, 'stopped', reason, run_id=RUN_ID)
+        print(f'[{serial}] Placa detenida: {reason}; revisar auditoria de navegacion', flush=True)
     return stats
 
 

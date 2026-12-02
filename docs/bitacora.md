@@ -198,3 +198,9 @@ seriales vacios, revalidacion fisica, Vision con concurrencia maxima de cinco
 y limite configurable de inicios por minuto. SQLite privada conserva serial y
 alias con vista logs_panda_farm. Preflight real: 34 placas admitidas sin acciones
 fisicas ni Vision. Suite: 338 pruebas aprobadas. Ver framework/docs/PANDA_MASIVO.md.
+
+## 2026-12-02 - Operator proxy launcher
+
+Corrected Super Proxy package in the active worker and added safe ADB failure
+reasons. Isolated device launch accepted with code 0. No warming or Vision run.
+Details: framework/docs/OPERATOR_PROXY_FIX_2026-12-02.md.

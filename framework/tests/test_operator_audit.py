@@ -60,6 +60,42 @@ class OperatorAuditTests(unittest.TestCase):
             worker.ejecutar_adb = Mock(return_value=types.SimpleNamespace(stdout=xml.encode(),check_returncode=lambda:None))
             self.assertEqual(worker.screen_state('test', 'test')['feed'], expected)
 
+    def test_proxy_launch_uses_installed_package_and_stops_on_failure(self):
+        worker = self.worker()
+        worker.ejecutar_adb = Mock()
+        with patch.object(worker.time, 'sleep'):
+            worker.preparar_proxy_app('5037', 'test-plate')
+        args = worker.ejecutar_adb.call_args.args[1]
+        self.assertEqual(args[args.index('-p') + 1], 'com.scheler.superproxy')
+        worker.ejecutar_adb.side_effect = worker.AdbCommandError('ADB_APP_NOT_FOUND')
+        worker.abrir_tiktok = Mock()
+        worker.record = Mock()
+        result = worker.procesar_placa('5037', 'test-plate', 1)
+        self.assertEqual(result['errores'], 1)
+        worker.abrir_tiktok.assert_not_called()
+        self.assertEqual(worker.record.call_args.args[3], 'ADB_APP_NOT_FOUND')
+
+    def test_adb_failure_reports_safe_reason_without_raw_output(self):
+        worker = self.worker()
+        for output, reason in [(b'No activities found to run. secret', 'ADB_APP_NOT_FOUND'),
+                               (b"device 'private-serial' not found secret", 'ADB_DEVICE_UNAVAILABLE'),
+                               (b'private device output secret', 'ADB_COMMAND_FAILED')]:
+            with patch.object(worker.subprocess, 'run', return_value=types.SimpleNamespace(
+                    returncode=1, stdout=b'', stderr=output)):
+                with self.assertRaises(worker.AdbCommandError) as caught:
+                    worker.ejecutar_adb('5037', ['devices'])
+                self.assertIn(reason, str(caught.exception))
+                self.assertNotIn('secret', str(caught.exception))
+
+    def test_adb_timeout_is_safe_and_success_returns_output(self):
+        worker = self.worker()
+        with patch.object(worker.subprocess, 'run', side_effect=worker.subprocess.TimeoutExpired('private', 10)):
+            with self.assertRaisesRegex(worker.AdbCommandError, 'ADB_TIMEOUT'):
+                worker.ejecutar_adb('5037', ['devices'])
+        response = types.SimpleNamespace(returncode=0, stdout=b'OK', stderr=b'')
+        with patch.object(worker.subprocess, 'run', return_value=response):
+            self.assertIs(worker.ejecutar_adb('5037', ['devices']), response)
+
     def test_navigation_after_like_stops_before_comment_or_next_cycle(self):
         worker = self.worker()
         worker.preparar_proxy_app = Mock()
