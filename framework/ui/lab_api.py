@@ -31,7 +31,7 @@ SAFE_NAME = re.compile(r'farm_preflight_[A-Za-z0-9_-]{1,100}\.json')
 # ==========================================
 # CONFIGURACIÓN DEL OPERADOR
 # ==========================================
-RUTA_SCRIPT_CALENTADOR = r"C:\Users\labor\OneDrive\Documents\calentador.py"
+RUTA_SCRIPT_CALENTADOR = str(Path(__file__).resolve().parents[1] / "scripts/operator_worker.py")
 RUTA_SCRIPT_REINICIO = r"C:\dev\Framwork\framework\scripts\reiniciar_panel.ps1"
 RUTA_TELEMETRIA = Path(r"C:\Users\labor\OneDrive\Documents\data\estado_placas.json")
 
@@ -460,8 +460,40 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
         except Exception as e:
             return JSONResponse(status_code=500, content={"status": "error", "mensaje": str(e)})
 
+    @app.get('/api/operator-history')
+    async def operator_history(since: str, until: str):
+        from core.operator_audit import history, legacy_history
+        def read_history():
+            current = history(root / 'data/operator_audit.sqlite', since, until)
+            old = legacy_history(RUTA_TELEMETRIA.parent.parent / 'logs', since, until)
+            rows = sorted(current['events'] + old, key=lambda r:r['timestamp'], reverse=True)
+            return {'events': rows[:500], 'truncated': current['truncated'] or len(rows)>500}
+        try:
+            return await asyncio.to_thread(read_history)
+        except ValueError:
+            raise HTTPException(400, 'Fechas invalidas; usa un rango de hasta 366 dias')
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, 'Historial no disponible')
+
     @app.get('/api/telemetria')
-    async def get_telemetria():
+    async def get_telemetria(since: str | None = None, until: str | None = None):
+        if since is not None or until is not None:
+            from core.operator_audit import history, legacy_history, summarize
+            def filtered():
+                current = history(root / "data/operator_audit.sqlite", since or "", until or "", limit=100000)
+                if current["truncated"]:
+                    raise ValueError("Rango demasiado amplio")
+                events = legacy_history(RUTA_TELEMETRIA.parent.parent / "logs", since or "", until or "")
+                # New worker records scrolls in the legacy journal too. Exclude duplicate audit scrolls.
+                events += [e for e in current["events"] if e["action"] != "scroll"]
+                data = summarize(events)
+                return {"status":"ok" if data else "vacio", "data":data}
+            try:
+                return await asyncio.to_thread(filtered)
+            except ValueError:
+                raise HTTPException(400, "Fechas invalidas o rango demasiado amplio")
+            except (OSError, sqlite3.Error):
+                raise HTTPException(503, "Historial no disponible")
         def read():
             try:
                 return json.loads(RUTA_TELEMETRIA.read_text(encoding="utf-8-sig"))

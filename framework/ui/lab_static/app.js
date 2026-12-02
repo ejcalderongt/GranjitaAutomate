@@ -37,6 +37,7 @@ async function api(path, method = 'GET') {
 function renderDashboard(state) {
     if(!$('overall')) return;
     $('overall').textContent = labels[state.state] || '--';
+    if ($('history-explanation')) $('history-explanation').textContent = state.state === 'cancelled' ? 'Registro historico: la corrida termino cancelada. No describe la conexion actual. El informe disponible no acredita quien la detuvo ni el motivo.' : 'Resultado historico independiente del inventario en vivo.';
     for (const name of ['online', 'ready', 'alerts']) {
         $(name).textContent = state[name] ?? '--';
     }
@@ -122,6 +123,7 @@ function showStep() {
         else link.removeAttribute('aria-current');
     }
     if (active === 'auditoria') refresh();
+    if (active === 'interacciones' && $('interaction-details')) $('interaction-details').open = true;
 }
 window.addEventListener('hashchange', showStep);
 showStep();
@@ -286,6 +288,17 @@ async function refreshHealth() {
         health = status.panda;
         vpnCatalogAvailable = status.vpn_catalog_available === true;
         if($('proxy-audit')) $('proxy-audit').textContent = status.proxy.configuration === 'valida' ? 'Proxy: configuración válida · salida desde Android sin acreditar' : 'Proxy: configuración sin validar';
+        if ($('proxy-plates')) {
+            const table = document.createElement('table');
+            for (const d of health.devices) {
+                const row = document.createElement('tr');
+                for (const value of [deviceDisplayName(d), 'Proxy vigente: sin lectura acreditada', d.vpn_configured ? 'VPN declarada por operador' : 'VPN no declarada']) {
+                    const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+                }
+                table.append(row);
+            }
+            $('proxy-plates').replaceChildren(table);
+        }
         const counts = status.telemetry.counts;
         if($('telemetry-summary')) $('telemetry-summary').textContent = counts ? 'Último estado registrado: ' + counts.OK + ' OK · ' + counts.BLOQUEADA + ' bloqueadas · ' + counts.ERROR + ' con error. Hoy: ' + status.telemetry.daily.scrolls + ' scrolls · ' + status.telemetry.daily.frenos + ' frenos' : 'Historial local sin datos disponibles';
         renderHealth();
@@ -311,8 +324,8 @@ refresh();
 
 function toggleModo() {
     const modo = document.querySelector('input[name="modo"]:checked').value;
-    if($('modo-tanda')) $('modo-tanda').style.display = modo === 'tanda' ? 'block' : 'none';
-    if($('modo-dirigida')) $('modo-dirigida').style.display = modo === 'dirigida' ? 'block' : 'none';
+    if($('modo-tanda')) $('modo-tanda').hidden = modo !== 'tanda';
+    if($('modo-dirigida')) $('modo-dirigida').hidden = modo !== 'dirigida';
 }
 
 let consoleTimer = null;
@@ -538,7 +551,9 @@ setInterval(checkLaunchStatus, 3000);
 
 async function cargarTelemetria() {
     try {
-        const response = await fetch('/api/telemetria');
+        const query = $('history-from')?.value ? '?' + new URLSearchParams({since:$('history-from').value, until:$('history-to').value}) : '';
+        const response = await fetch('/api/telemetria' + query);
+        if (!response.ok) throw Error('Telemetria no disponible');
         const result = await response.json();
         const tbody = document.getElementById('telemetria-rows');
 
@@ -553,40 +568,18 @@ async function cargarTelemetria() {
             return;
         }
 
-        let html = '';
-        let sumScrolls = 0;
-        let sumLikes = 0;
-        let sumComentarios = 0;
-        let sumFrenos = 0;
-
-        for (const [serial, info] of Object.entries(result.data)) {
-            let color = "#333";
-            if (info.estado_actual === "OK") color = "#10b981";
-            if (info.estado_actual === "BLOQUEADA") color = "#ef4444";
-            if (info.estado_actual === "ERROR") color = "#f59e0b";
-
-            const scrolls = info.total_scrolls_hoy || 0;
-            const likes = info.total_likes_hoy || 0;
-            const comentarios = info.total_comentarios_hoy || 0;
-            const frenos = info.total_frenos_hoy || 0;
-
-            sumScrolls += scrolls;
-            sumLikes += likes;
-            sumComentarios += comentarios;
-            sumFrenos += frenos;
-
-            html += `
-                <tr style="border-bottom: 1px solid #eee;">
-                    <td style="padding: 10px; font-family: monospace; color: #1e293b;">${serial}</td>
-                    <td style="padding: 10px; font-weight: bold; color: ${color};">${info.estado_actual || '--'}</td>
-                    <td style="padding: 10px; color: #1e293b;">${scrolls}</td>
-                    <td style="padding: 10px; color: #be185d; font-weight: bold;">${likes}</td>
-                    <td style="padding: 10px; color: #166534; font-weight: bold;">${comentarios}</td>
-                    <td style="padding: 10px; color: #1e293b;">${frenos}</td>
-                </tr>
-            `;
-        }
-        tbody.innerHTML = html;
+        let sumScrolls=0, sumLikes=0, sumComentarios=0, sumFrenos=0;
+        const rows = Object.entries(result.data).map(([serial, info]) => {
+            const scrolls=info.total_scrolls_hoy || 0, likes=info.total_likes_hoy || 0;
+            const comentarios=info.total_comentarios_hoy || 0, frenos=info.total_frenos_hoy || 0;
+            sumScrolls+=scrolls; sumLikes+=likes; sumComentarios+=comentarios; sumFrenos+=frenos;
+            const row=document.createElement('tr');
+            for (const value of [serial, info.estado_actual || '--', scrolls, likes, comentarios, frenos]) {
+                const cell=document.createElement('td'); cell.textContent=value; row.append(cell);
+            }
+            return row;
+        });
+        tbody.replaceChildren(...rows);
 
         if(document.getElementById('total-scrolls')) document.getElementById('total-scrolls').textContent = sumScrolls;
         if(document.getElementById('total-likes')) document.getElementById('total-likes').textContent = sumLikes;
@@ -594,7 +587,7 @@ async function cargarTelemetria() {
         if(document.getElementById('total-frenos')) document.getElementById('total-frenos').textContent = sumFrenos;
 
     } catch (error) {
-        console.error("Error cargando telemetría:", error);
+        $('history-status').textContent = 'Telemetria no disponible; los contadores visibles pueden estar desactualizados.';
     }
 }
 
@@ -641,8 +634,38 @@ document.addEventListener('DOMContentLoaded', () => {
     cargarTelemetria();
     setInterval(() => {
         const operadorTab = document.getElementById('operador');
-        if (operadorTab && !operadorTab.hidden) {
+        if (operadorTab) {
             cargarTelemetria();
         }
     }, 5000);
 });
+// Persistent historical audit. Never interpret action attempts as confirmations.
+let historyGeneration = 0;
+async function loadHistory() {
+    const generation = ++historyGeneration;
+    try {
+        const query = new URLSearchParams({since: $('history-from').value, until: $('history-to').value});
+        const result = await api('/api/operator-history?' + query);
+        cargarTelemetria();
+        if (generation !== historyGeneration) return;
+        $('event-rows').replaceChildren(...result.events.map(event => {
+            const row = document.createElement('tr');
+            for (const value of [date(event.timestamp), event.serial, event.action, event.target || 'No identificado', ({attempt_started_unconfirmed:'Intento iniciado; sin confirmar',input_finished_unconfirmed:'Entrada ejecutada; sin confirmar',FEED_SELECTED:'Feed seleccionado',FEED_NOT_PROVEN:'Feed no acreditado',UI_UNREADABLE:'Pantalla no legible'})[event.outcome] || event.outcome]) {
+                const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+            }
+            return row;
+        }));
+        $('history-status').textContent = result.events.length + ' eventos recientes (maximo 500). Zona horaria Guatemala. ' + (result.truncated ? 'Acota las fechas para ver mas.' : '');
+    } catch { $('history-status').textContent = 'Historial no disponible; los datos visibles pueden estar desactualizados.'; }
+}
+function setHistoryDays(days) {
+    const now = new Date();
+    const localDay = d => d.toLocaleDateString('en-CA', {timeZone:'America/Guatemala'});
+    $('history-to').value = localDay(now);
+    $('history-from').value = localDay(new Date(now.getTime() - (days-1)*86400000));
+    loadHistory();
+}
+$('history-from').onchange = loadHistory; $('history-to').onchange = loadHistory;
+$('history-today').onclick = () => setHistoryDays(1);
+$('history-week').onclick = () => setHistoryDays(7);
+setHistoryDays(1); setInterval(loadHistory, 5000);

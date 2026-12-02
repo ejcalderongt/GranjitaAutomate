@@ -133,3 +133,36 @@ Dispositivos conserva filtros, detalle y recuperacion. Red y proxies
 muestra el alcance de las comprobaciones. Configuracion indica donde
 se gestionan los ajustes y el limite de recuperacion. Auditoria reune
 telemetria, comprobacion sintetica de politica y evidencia existente.
+## Operator usability and navigation guard (2026-12-02)
+
+The persistent telemetry section remains visible while changing tabs. Today
+and seven-day shortcuts filter counters and audit events in Guatemala time.
+The event table is capped at 500 rows; counters use the full selected range.
+Maintenance and synthetic evidence live under Tools (not an access control).
+Cancelled describes the last stored run, not current device availability.
+No stop reason or actor is inferred from an old state-only report.
+
+The owned scripts/operator_worker.py replaces the external worker entry point.
+It retains the existing worker CLI but checks the selected For You / Para ti
+accessibility tab before each action and after each action and scroll. Missing
+or unreadable hierarchy stops that plate, without automatic back/retry. Fixed
+coordinates require 1080x2280. UI variants without a selected tab need calibration
+before use; no live device validation was performed for this delivery.
+
+Private data/operator_audit.sqlite stores run, plate, observed handle if exposed,
+action and outcome; comment text is recorded before typing. Input completion is
+not proof of a published comment or like. Old aggregate logs cannot reconstruct
+a target. No full hierarchy or screenshot is stored by the new worker. Historical cleanup uses scripts/cleanup_vision_assets.py: it removes only
+images under runs/ or screenshots/ with received-response evidence and an
+exact SHA-256 match, retaining metadata and a private deletion manifest.
+It does not claim remote API data deletion. On 2026-12-02 it removed 93
+verified images (126709785 bytes).
+
+The proxy table currently marks per-device proxy identity as unverified: the
+available monitor only provides connectivity and an operator-declared VPN flag.
+The host proxy configuration is not evidence of Android's active proxy. A future
+read-only Super Proxy observer should publish sanitized identity and timestamp.
+
+Future explicit target mode: allow a bounded per-creator session with separate
+configuration, budget and audit. It remains disabled; current mode stops when
+the For You feed cannot be proven.

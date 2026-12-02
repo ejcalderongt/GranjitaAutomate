@@ -19,9 +19,9 @@
   <nav class="steps" aria-label="Flujo del laboratorio">
     <a href="#resumen" aria-current="step">Resumen</a>
     <a href="#dispositivos">Dispositivos</a>
-    <a href="#red">Red y proxies</a>
-    <a href="#configuracion">Configuración</a>
-    <a href="#auditoria">Auditoría</a>
+    <a href="#red">Red y proxies</a><a href="#telemetria-persistente">Telemetria</a>
+    <a href="#interacciones">Interacciones</a>
+    <details class="advanced-menu"><summary>Herramientas</summary><a href="#configuracion">Configuracion</a><a href="#auditoria">Auditoria tecnica</a></details>
     <a href="#operador">Operador</a>
   </nav>
 
@@ -36,7 +36,7 @@
   </section>
   <section class="panel historical" aria-labelledby="history-title">
   <h2 id="history-title">Última corrida registrada</h2>
-  <p id="checked-at">Sin registro de corrida.</p>
+  <p id="history-explanation" role="status"></p><p id="checked-at">Sin registro de corrida.</p>
   <section class="cards" aria-label="Indicadores del laboratorio">
     <article><span>Resultado</span><h2 id="overall">Sin comprobar</h2></article>
     <article><span>Placas observadas en la corrida</span><h2 id="online">--</h2></article>
@@ -82,18 +82,18 @@
       <h2>Red y proxies</h2>
       <p id="proxy-audit">Consultando configuración de proxy…</p>
       <p id="network-evidence">Esperando las comprobaciones desde Android.</p>
-      <dl class="settings">
+      <div id="proxy-plates" class="table-wrap"></div><details><summary>Como interpretar la red</summary><dl class="settings">
         <div><dt>ADB</dt><dd>Comprueba el enlace de administración entre el servidor y Android.</dd></div>
         <div><dt>Ping desde Android</dt><dd>Confirma alcance básico del destino probado.</dd></div>
         <div><dt>HTTPS y salida de proxy</dt><dd>La salida desde Android se valida por separado. La configuración del servidor no acredita la salida de cada aplicación.</dd></div>
       </dl>
-      <a class="step-link" href="#dispositivos">Consultar red por placa</a>
+      </details><a class="step-link" href="#dispositivos">Consultar red por placa</a>
     </section>
   </div>
 
   <div id="configuracion" class="step" hidden>
     <section class="panel">
-      <h2>Configuración del laboratorio</h2>
+<button id="reiniciar-panel" class="secondary" type="button">Reiniciar servidor</button><p id="status-reinicio" role="status"></p><h2>Configuracion del laboratorio</h2><p>Herramientas de mantenimiento para revisar parametros cuando se investiga un incidente. Este menu organiza la interfaz; no constituye un control de acceso.</p>
       <dl class="settings">
         <div><dt>Inventario ADB</dt><dd><code>config/adb_servers.json</code> y destinos privados del servidor.</dd></div>
         <div><dt>Proxy y país objetivo</dt><dd>Archivo privado <code>.env</code> del framework. Las credenciales se gestionan en el servidor.</dd></div>
@@ -106,7 +106,7 @@
 
   <div id="auditoria" class="step" hidden>
   <section class="panel">
-    <h2>Auditoría</h2>
+    <h2>Auditoria tecnica</h2><p>El preflight verifica restricciones antes de ejecutar. La prueba sintetica no comprueba likes reales. Usa estos informes para investigar fallos de preparacion.</p>
     <p id="telemetry-summary">Consultando historial local…</p>
     <section class="bar">
       <div><h2>Verificacion sintetica</h2><p id="reason"></p><strong id="status"></strong></div>
@@ -120,116 +120,28 @@
   </section>
   </div>
 
-  <!-- SECCIÓN DE OPERADOR -->
   <div id="operador" class="step" hidden>
-    <section class="panel" style="border-color: #2196F3; background-color: #f8fafc; color: #1e293b;">
-      <h2 style="color: #0f172a;">🚀 Panel de Operador</h2>
-
-      <div style="display: flex; gap: 20px; flex-wrap: wrap;">
-
-        <!-- Tarjeta de Lanzamiento -->
-        <div style="flex: 1; min-width: 300px; background: white; padding: 20px; border-radius: 8px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-          <h3 style="margin-top: 0;">Lanzar Calentamiento</h3>
-
-          <div style="margin-bottom: 15px; display: flex; gap: 10px;">
-            <label style="flex: 1; cursor: pointer;">
-              <input type="radio" name="modo" value="tanda" checked  style="margin-right: 5px;"> Tanda Normal
-            </label>
-            <label style="flex: 1; cursor: pointer;">
-              <input type="radio" name="modo" value="dirigida"  style="margin-right: 5px;"> Prueba Dirigida
-            </label>
-          </div>
-
-          <div id="modo-tanda" style="display: block; margin-bottom: 15px;">
-            <label for="limite-placas" style="display: block; margin-bottom: 5px; font-size: 14px;">Límite de placas:</label>
-            <input type="number" id="limite-placas" value="2" min="1" max="40" style="padding: 8px; width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; box-sizing: border-box; margin-bottom: 10px;">
-
-            <label for="videos-placa" style="display: block; margin-bottom: 5px; font-size: 14px;">Videos por placa:</label>
-            <input type="number" id="videos-placa" value="1" min="1" max="100" step="1" required aria-describedby="videos-aviso" style="padding: 8px; width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; box-sizing: border-box;">
-          </div>
-
-          <div id="modo-dirigida" style="display: none; margin-bottom: 15px;">
-            <label for="serial-especifico" style="display: block; margin-bottom: 5px; font-size: 14px;">Serial de la placa:</label>
-            <input type="text" id="serial-especifico" placeholder="Ej. 192.168.1.150:5555" style="padding: 8px; width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; box-sizing: border-box; margin-bottom: 10px;">
-
-            <label for="videos-placa-dirigida" style="display: block; margin-bottom: 5px; font-size: 14px;">Videos a procesar:</label>
-            <input type="number" id="videos-placa-dirigida" value="1" min="1" max="100" step="1" required aria-describedby="videos-aviso" style="padding: 8px; width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; box-sizing: border-box;">
-          </div>
-
-          <p id="videos-aviso">Elige de 1 a 100 videos por placa. Un bloqueo detiene esa placa.</p>
-          <button id="iniciar-calentamiento" type="button" style="background-color: #10b981; color: white; padding: 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 16px; width: 100%; transition: background 0.2s;">
-            🚀 Iniciar Calentamiento
-          </button>
-          <p id="status-calentador" style="font-weight: bold; margin-top: 15px; font-size: 14px; text-align: center; color: #475569;"></p>
-          <section id="consola-ejecucion" aria-labelledby="consola-titulo">
-            <h3 id="consola-titulo">Consola de Ejecución</h3>
-            <p id="consola-estado" role="status">Esperando una ejecución.</p>
-            <div id="tanda-progreso" hidden>
-              <progress id="tanda-barra" aria-label="Progreso de la tanda" max="1" value="0"></progress>
-              <p id="tanda-estado" role="status"></p>
-            </div>
-            <pre id="consola-output" tabindex="0" aria-label="Salida del calentador"></pre>
-          </section>
-
-          <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;">
-
-          <button id="reiniciar-panel" type="button" style="background-color: #475569; color: white; padding: 8px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; width: 100%;">
-            🔄 Reiniciar Servidor
-          </button>
-          <p id="status-reinicio" style="margin-top: 5px; font-size: 12px; text-align: center; color: #64748b;"></p>
-        </div>
-
-        <!-- Tarjeta de Telemetría -->
-        <div style="flex: 2; min-width: 400px; background: white; padding: 20px; border-radius: 8px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-            <h3 style="margin: 0;">📊 Telemetría</h3>
-            <span style="font-size: 12px; color: #64748b;">Actualización cada 5 s</span>
-          </div>
-
-          <!-- Tarjetas Resumen -->
-          <div style="display: flex; gap: 15px; margin-bottom: 20px;">
-            <div style="flex: 1; background: #f8fafc; padding: 15px; border-radius: 6px; border: 1px solid #e2e8f0;">
-              <p style="color: #64748b; font-size: 12px; margin: 0;">Total de Scrolls Hoy</p>
-              <h3 id="total-scrolls" style="color: #0f172a; font-size: 28px; margin: 5px 0 0 0;">0</h3>
-            </div>
-            <div style="flex: 1; background: #fdf2f8; padding: 15px; border-radius: 6px; border: 1px solid #fbcfe8;">
-              <p style="color: #be185d; font-size: 12px; margin: 0;">Total de Likes Hoy</p>
-              <h3 id="total-likes" style="color: #be185d; font-size: 28px; margin: 5px 0 0 0;">0</h3>
-            </div>
-            <div style="flex: 1; background: #f0fdf4; padding: 15px; border-radius: 6px; border: 1px solid #bbf7d0;">
-              <p style="color: #166534; font-size: 12px; margin: 0;">Total de Comentarios Hoy</p>
-              <h3 id="total-comentarios" style="color: #166534; font-size: 28px; margin: 5px 0 0 0;">0</h3>
-            </div>
-            <div style="flex: 1; background: #fef2f2; padding: 15px; border-radius: 6px; border: 1px solid #fecaca;">
-              <p style="color: #b91c1c; font-size: 12px; margin: 0;">Total de Frenos</p>
-              <h3 id="total-frenos" style="color: #b91c1c; font-size: 28px; margin: 5px 0 0 0;">0</h3>
-            </div>
-          </div>
-
-          <!-- Tabla de Datos -->
-          <div style="max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 14px; text-align: left;">
-              <thead style="background: #f1f5f9; position: sticky; top: 0;">
-                <tr>
-                  <th style="padding: 10px; color: #475569; font-weight: 600;">Placa (Serial)</th>
-                  <th style="padding: 10px; color: #475569; font-weight: 600;">Estado</th>
-                  <th style="padding: 10px; color: #475569; font-weight: 600;">Scrolls</th>
-                  <th style="padding: 10px; color: #475569; font-weight: 600;">Likes</th>
-                  <th style="padding: 10px; color: #475569; font-weight: 600;">Comentarios</th>
-                  <th style="padding: 10px; color: #475569; font-weight: 600;">Frenos</th>
-                </tr>
-              </thead>
-              <tbody id="telemetria-rows">
-                <tr><td colspan="6" style="text-align: center; padding: 20px; color: #94a3b8;">Cargando datos...</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-        </div>
-      </div>
-    </section>
+    <p class="eyebrow">CENTRO DE OPERACION</p><h1>Tu espacio de trabajo</h1><p>Prepara una tanda, observa su avance y consulta cada accion desde un mismo lugar.</p>
+    <div class="operator-grid">
+      <section class="panel operator-panel"><h2>Preparar ejecucion</h2>
+        <div class="operator-modes"><label><input type="radio" name="modo" value="tanda" checked><span>Tanda de placas</span></label><label><input type="radio" name="modo" value="dirigida"><span>Una placa</span></label></div>
+        <div id="modo-tanda"><div class="operator-field"><label for="limite-placas">Cuantas placas</label><input type="number" id="limite-placas" value="2" min="1" max="40"><small>Hasta 3 placas se procesan a la vez.</small></div><div class="operator-field"><label for="videos-placa">Videos por placa</label><input type="number" id="videos-placa" value="1" min="1" max="100" required aria-describedby="videos-aviso"></div></div>
+        <div id="modo-dirigida" hidden><div class="operator-field"><label for="serial-especifico">Direccion ADB de la placa</label><input type="text" id="serial-especifico" placeholder="Selecciona el serial de Dispositivos"></div><div class="operator-field"><label for="videos-placa-dirigida">Videos a procesar</label><input type="number" id="videos-placa-dirigida" value="1" min="1" max="100" required aria-describedby="videos-aviso"></div></div>
+        <p id="videos-aviso">De 1 a 100 videos. Si la pantalla deja de acreditar el feed, esa placa se detiene para evitar un bucle dentro de un perfil.</p>
+        <button id="iniciar-calentamiento" class="operator-start" type="button">Iniciar calentamiento</button><p id="status-calentador" role="status"></p>
+      </section>
+      <section id="consola-ejecucion" class="panel operator-panel" aria-labelledby="consola-titulo"><h2 id="consola-titulo">Ejecucion en vivo</h2><p id="consola-estado" role="status">Esperando una ejecucion.</p><div id="tanda-progreso" hidden><progress id="tanda-barra" max="1" value="0" aria-label="Progreso de la tanda"></progress><p id="tanda-estado" role="status"></p></div><pre id="consola-output" tabindex="0" aria-label="Salida del calentador"></pre><p>Un toque ejecutado se registra como intento. La publicacion requiere confirmacion independiente.</p></section>
+    </div>
   </div>
-
+  <section id="telemetria-persistente" class="panel">
+    <div class="operator-heading"><div><p class="eyebrow">OBSERVABILIDAD</p><h2>Telemetria e historial</h2></div><span class="badge">Actualizacion cada 5 s</span></div>
+    <div class="history-filters"><label>Desde <input id="history-from" type="date"></label><label>Hasta <input id="history-to" type="date"></label><button id="history-today">Hoy</button><button id="history-week" class="secondary">7 dias</button></div>
+    <p id="history-status" role="status"></p>
+    <section class="cards"><article><span>Scrolls del periodo</span><h2 id="total-scrolls">--</h2></article><article><span>Intentos de like</span><h2 id="total-likes">--</h2></article><article><span>Intentos de comentario</span><h2 id="total-comentarios">--</h2></article><article><span>Frenos</span><h2 id="total-frenos">--</h2></article></section>
+    <div class="table-wrap"><table><thead><tr><th>Placa</th><th>Estado</th><th>Scrolls</th><th>Likes intentados</th><th>Comentarios intentados</th><th>Frenos</th></tr></thead><tbody id="telemetria-rows"></tbody></table></div>
+    <details id="interaction-details"><summary>Explorar acciones y destinos</summary><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Placa</th><th>Accion</th><th>Destino observado</th><th>Resultado</th></tr></thead><tbody id="event-rows"></tbody></table></div></details>
+  </section>
+  <div id="interacciones" class="step" hidden><section class="panel"><h2>Historial de interacciones</h2><p>La tabla de telemetria permite consultar acciones y destinos. Los eventos antiguos son agregados: su publicacion y destino no se pueden reconstruir. Vision se procesa en memoria; las nuevas capturas no se guardan.</p></section></div>
   <p id="error" role="alert"></p>
 </main>
 
