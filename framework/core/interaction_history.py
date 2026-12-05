@@ -11,6 +11,11 @@ from uuid import uuid4
 from core.operator_audit import ZONE
 
 
+LEGACY_EXCLUDE = """AND NOT EXISTS (
+    SELECT 1 FROM operator_interactions n WHERE n.run_id=e.run_id AND n.serial=e.serial
+    AND n.action=e.action AND n.timestamp<=e.timestamp AND n.updated_at>=e.timestamp)"""
+
+
 def schema(db):
     db.execute('''CREATE TABLE IF NOT EXISTS operator_interactions (
         id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, updated_at TEXT NOT NULL,
@@ -131,9 +136,7 @@ def listing(path, since, until, *, action='', serial='', q='', outcome='', conte
         if 'operator_events' in tables:
             # Old rows never had a post description/ID. Preserve that uncertainty.
             # Match text only between this comment's start and completion, in the same run/device.
-            exclude = '' if 'operator_interactions' not in tables else '''AND NOT EXISTS (
-                SELECT 1 FROM operator_interactions n WHERE n.run_id=e.run_id AND n.serial=e.serial
-                AND n.action=e.action AND n.timestamp<=e.timestamp AND n.updated_at>=e.timestamp)'''
+            exclude = LEGACY_EXCLUDE if 'operator_interactions' in tables else ''
             sources.append('''SELECT 'legacy-' || e.rowid AS id, e.timestamp, e.timestamp AS updated_at,
                 e.serial, e.run_id, e.action, e.outcome, e.target AS author, NULL AS description,
                 NULL AS post_url, NULL AS post_id,
@@ -181,3 +184,48 @@ def listing(path, since, until, *, action='', serial='', q='', outcome='', conte
         items = rows[:limit]
         next_cursor = base64.urlsafe_b64encode(json.dumps([items[-1]['timestamp'], items[-1]['id']]).encode()).decode() if has_more else None
         return dict(items=items, summary=summary, next_cursor=next_cursor)
+
+
+def activity_by_day(path, today, days):
+    """Aggregate recorded real attempts without reading comments or screenshots."""
+    start = today - timedelta(days=days - 1)
+    end = today + timedelta(days=1)
+    metrics = ('total', 'likes', 'comments', 'retweets', 'completed', 'failed', 'open', 'devices')
+    by_day = {
+        (start + timedelta(days=index)).isoformat():
+            {app: dict.fromkeys(metrics, 0) for app in ('tiktok', 'x')}
+        for index in range(days)
+    }
+    if not Path(path).is_file():
+        return by_day, False
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
+        db.row_factory = sqlite3.Row
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        sources = []
+        if 'operator_interactions' in tables:
+            if 'interaction_evidence' in tables:
+                sources.append("""SELECT i.timestamp, coalesce(ev.app,'tiktok') AS app,
+                    i.action, i.outcome, i.serial FROM operator_interactions i
+                    LEFT JOIN interaction_evidence ev ON ev.id=i.id
+                    WHERE i.timestamp>=? AND i.timestamp<? AND coalesce(ev.simulated,0)=0""")
+            else:
+                sources.append("""SELECT timestamp, 'tiktok' AS app, action, outcome, serial
+                    FROM operator_interactions WHERE timestamp>=? AND timestamp<?""")
+        if 'operator_events' in tables:
+            exclude = LEGACY_EXCLUDE if 'operator_interactions' in tables else ''
+            sources.append("""SELECT e.timestamp, 'tiktok' AS app, e.action, e.outcome, e.serial
+                FROM operator_events e WHERE e.timestamp>=? AND e.timestamp<?
+                AND e.action IN ('like','comment') AND e.outcome='input_finished_unconfirmed' """ + exclude)
+        if not sources:
+            return by_day, False
+        sql = 'WITH ledger AS (' + ' UNION ALL '.join(sources) + """)
+            SELECT substr(timestamp,1,10) AS day, app, count(*) AS total,
+                   sum(action='like') AS likes, sum(action='comment') AS comments,
+                   sum(action='retweet') AS retweets, sum(outcome='input_finished_unconfirmed') AS completed,
+                   sum(outcome='failed_unconfirmed') AS failed, sum(outcome='attempt_started_unconfirmed') AS open,
+                   count(DISTINCT serial) AS devices
+            FROM ledger WHERE app IN ('tiktok','x') GROUP BY day,app"""
+        for row in db.execute(sql, (start.isoformat(), end.isoformat()) * len(sources)):
+            if row['day'] in by_day:
+                by_day[row['day']][row['app']] = {key: row[key] for key in metrics}
+    return by_day, True

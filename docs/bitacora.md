@@ -236,3 +236,8 @@ Panel local actualizado con formularios ADB equivalentes, visor de evidencias, f
 ## 2026-12-05 - Rediseno integral del panel
 
 Se instalo navegacion adaptable, controles consistentes y estilos compartidos en las diez vistas. Auditoria real quedo en Herramientas con filtros por origen, descripcion, visor y descarga de PNG y exportacion CSV. Edge verifico diez vistas y tres intentos sinteticos. 595 pruebas aprobadas. Evidencia local: framework/runs/rediseno-panel-validacion.json.
+
+
+## 2026-12-05 - Centro de operacion
+
+Resumen activo con inventario reciente, trabajo diario TikTok/X y grafica de 7 o 14 dias. Las simulaciones se excluyen y la corrida historica aparece plegada. Verificacion en Edge y 596 pruebas aprobadas.

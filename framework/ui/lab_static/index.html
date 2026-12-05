@@ -45,15 +45,58 @@
 <main id="contenido" tabindex="-1">
 
   <div id="resumen" class="step">
-  <div class="operator-hero"><div><h1>Estado del laboratorio</h1>
+  <div class="operator-hero farm-hero"><div><h1>Centro de operaci&oacute;n</h1>
   <p id="live-at">Esperando el inventario en vivo.</p></div><a class="step-link" href="#dispositivos">Ver dispositivos &rarr;</a></div>
-  <section class="cards" aria-label="Conexiones actuales">
-    <article><span>Conectadas por ADB</span><h2 id="live-online">—</h2></article>
+  <section class="cards farm-health" aria-label="Conexiones actuales">
+    <article><span>Conectadas por ADB</span><h2 id="live-online">—</h2>
+      <div id="live-coverage" hidden><progress aria-label="Proporci&oacute;n de placas conectadas"></progress><small></small></div>
+    </article>
+    <article><span>Con HTTPS comprobado</span><h2 id="live-network">—</h2></article>
     <article><span>Ausentes en Panda</span><h2 id="live-absent">—</h2></article>
     <article><span>En recuperación</span><h2 id="live-recovery">—</h2></article>
   </section>
-  <section class="panel historical" aria-labelledby="history-title">
-  <h2 id="history-title">Última corrida registrada</h2>
+  <div class="panel-heading farm-heading"><div><h2>Trabajo de hoy</h2><p id="farm-work-status" role="status">Consultando el historial de actividad.</p></div><a class="step-link" href="#interacciones">Abrir auditor&iacute;a &rarr;</a></div>
+  <section class="farm-platforms" aria-label="Actividad de hoy por plataforma">
+    <article class="panel farm-platform farm-tiktok">
+      <div class="panel-heading"><h3>TikTok</h3><span id="farm-tiktok-run" class="data-tag">Consultando</span></div>
+      <div class="farm-count"><strong id="farm-tiktok-total">&mdash;</strong><span>intentos de interacci&oacute;n</span></div>
+      <dl class="farm-metrics">
+        <div><dt>Likes</dt><dd id="farm-tiktok-likes">&mdash;</dd></div>
+        <div><dt>Comentarios</dt><dd id="farm-tiktok-comments">&mdash;</dd></div>
+        <div><dt>Scrolls</dt><dd id="farm-tiktok-scrolls">&mdash;</dd></div>
+        <div><dt>Placas con actividad</dt><dd id="farm-tiktok-devices">&mdash;</dd></div>
+        <div><dt>Fallos</dt><dd id="farm-tiktok-failed">&mdash;</dd></div>
+      </dl>
+      <div id="farm-tiktok-progress" hidden><progress aria-label="Placas terminadas"></progress><p></p></div>
+      <a href="#operador" class="farm-link">Abrir operador TikTok &rarr;</a>
+    </article>
+    <article class="panel farm-platform farm-x">
+      <div class="panel-heading"><h3>X</h3><span id="farm-x-run" class="data-tag">Consultando</span></div>
+      <div class="farm-count"><strong id="farm-x-total">&mdash;</strong><span>intentos de interacci&oacute;n</span></div>
+      <dl class="farm-metrics">
+        <div><dt>Likes</dt><dd id="farm-x-likes">&mdash;</dd></div>
+        <div><dt>Comentarios</dt><dd id="farm-x-comments">&mdash;</dd></div>
+        <div><dt>Retweets</dt><dd id="farm-x-retweets">&mdash;</dd></div>
+        <div><dt>Scrolls</dt><dd id="farm-x-scrolls">&mdash;</dd></div>
+        <div><dt>Placas con actividad</dt><dd id="farm-x-devices">&mdash;</dd></div>
+        <div><dt>Fallos</dt><dd id="farm-x-failed">&mdash;</dd></div>
+      </dl>
+      <a href="#operador-x" class="farm-link">Abrir operador X &rarr;</a>
+    </article>
+  </section>
+  <section class="panel farm-trend" aria-labelledby="farm-trend-title">
+    <div class="panel-heading"><div><h2 id="farm-trend-title">Evoluci&oacute;n por d&iacute;a</h2><p>Intentos de interacci&oacute;n registrados, por plataforma.</p></div>
+      <label class="control-field">Periodo<select id="farm-period"><option value="7">7 d&iacute;as</option><option value="14">14 d&iacute;as</option></select></label>
+    </div>
+    <div class="farm-legend"><span class="farm-tiktok">TikTok</span><span class="farm-x">X</span><small id="farm-trend-scale" hidden></small></div>
+    <div id="farm-chart" class="farm-chart" role="region" tabindex="0" aria-label="Actividad diaria de TikTok y X"></div>
+    <p id="farm-chart-empty" class="operator-empty" hidden></p>
+    <details id="farm-chart-details" hidden><summary>Ver datos por d&iacute;a</summary>
+      <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>TikTok</th><th>X</th></tr></thead><tbody id="farm-days"></tbody></table></div>
+    </details>
+  </section>
+  <details class="panel historical" aria-labelledby="history-title">
+  <summary id="history-title">&Uacute;ltima corrida hist&oacute;rica del laboratorio</summary>
   <p id="history-explanation" role="status"></p><p id="checked-at">Sin registro de corrida.</p>
   <section class="cards" aria-label="Indicadores del laboratorio">
     <article><span>Resultado</span><h2 id="overall">Sin comprobar</h2></article>
@@ -62,7 +105,7 @@
     <article><span>Alertas</span><h2 id="alerts">--</h2></article>
     <article><span>Coste estimado</span><h2 id="cost">--</h2></article>
   </section>
-  </section>
+  </details>
   </div>
 
   <div id="dispositivos" class="step" hidden>

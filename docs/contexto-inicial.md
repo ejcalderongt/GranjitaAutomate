@@ -198,3 +198,8 @@ El panel de C:/dev/Framwork/framework ofrece un visor y exportacion de intentos 
 ## 2026-12-05 - Panel web actual
 
 El panel local activo tiene navegacion lateral y menu adaptable. Telemetria, Trazas y Auditoria real tienen vistas independientes. El reporte CSV predeterminado excluye simulaciones. Ver framework/docs/LAB_UI.md y framework/docs/AUDITORIA_CAPTURAS.md.
+
+
+## 2026-12-05 - Resumen operativo
+
+El panel activo presenta salud del inventario, intentos y scrolls observados por red y tendencia diaria desde registros locales. Ver framework/docs/LAB_UI.md.

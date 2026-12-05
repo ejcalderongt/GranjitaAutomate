@@ -199,6 +199,117 @@ async function api(path, method = 'GET') {
     return response.json();
 }
 
+(() => {
+    if (!$('farm-period')) return;
+    const platforms = ['tiktok', 'x'];
+    const fields = ['total', 'likes', 'comments', 'retweets', 'devices', 'failed'];
+    const runLabels = {idle: 'Sin tanda activa', running: 'Tanda en curso', completed: 'Tanda terminada', error: 'Tanda con error'};
+    const dayFormat = new Intl.DateTimeFormat('es-GT', {day: 'numeric', month: 'short', timeZone: 'UTC'});
+    const formatDay = day => dayFormat.format(new Date(day + 'T12:00:00Z'));
+    let generation = 0;
+    let busy = false;
+    let signature = '';
+
+    function drawTrend(activity, recorded) {
+        const entries = Object.entries(activity);
+        const max = Math.max(0, ...entries.flatMap(([, counts]) => platforms.map(app => counts[app].total)));
+        $('farm-chart').hidden = max === 0;
+        $('farm-chart-empty').hidden = max !== 0;
+        $('farm-chart-details').hidden = max === 0;
+        $('farm-trend-scale').hidden = max === 0;
+        $('farm-trend-scale').textContent = 'Máximo diario: ' + max;
+        if (!max) {
+            $('farm-chart-empty').textContent = recorded
+                ? 'No hay intentos reales registrados en este periodo.'
+                : 'Aun no hay un historial de interacciones disponible.';
+            $('farm-chart').replaceChildren();
+            $('farm-days').replaceChildren();
+            return;
+        }
+        const columns = [];
+        const tableRows = [];
+        for (const [day, counts] of entries) {
+            const label = formatDay(day);
+            const column = document.createElement('div');
+            column.className = 'farm-day';
+            const bars = document.createElement('div');
+            bars.className = 'farm-bars';
+            const row = document.createElement('tr');
+            row.insertCell().textContent = label;
+            for (const app of platforms) {
+                const value = counts[app].total;
+                const bar = document.createElement('div');
+                bar.className = 'farm-bar farm-' + app;
+                const meter = document.createElement('progress');
+                const description = label + ' · ' + (app === 'tiktok' ? 'TikTok' : 'X') + ': ' + value;
+                meter.max = max;
+                meter.value = value;
+                meter.setAttribute('aria-label', description);
+                bar.title = description;
+                bar.append(meter);
+                bars.append(bar);
+                row.insertCell().textContent = value;
+            }
+            const caption = document.createElement('span');
+            caption.textContent = label;
+            column.append(bars, caption);
+            columns.push(column);
+            tableRows.push(row);
+        }
+        $('farm-chart').replaceChildren(...columns);
+        $('farm-days').replaceChildren(...tableRows);
+    }
+
+    async function refreshFarm(manual = false) {
+        if ($('resumen').hidden || (busy && !manual)) return;
+        const current = ++generation;
+        busy = true;
+        try {
+            const data = await api('/api/resumen-operativo?days=' + $('farm-period').value);
+            if (current !== generation) return;
+            $('farm-work-status').textContent = data.recorded
+                ? formatDay(data.today) + ' · Guatemala · Intentos registrados, sin simulaciones.'
+                : 'El historial detallado aun no tiene registros disponibles.';
+            for (const app of platforms) {
+                const run = $('farm-' + app + '-run');
+                const status = data.executions[app];
+                const label = runLabels[status] || 'Estado sin confirmar';
+                run.textContent = app === 'x' && data.x_simulated ? label + ' · simulada' : label;
+                run.dataset.tone = status;
+                $('farm-' + app + '-scrolls').textContent = data.scrolls?.[app] ?? '—';
+                for (const field of fields) {
+                    const target = $('farm-' + app + '-' + field);
+                    if (target) target.textContent = data.recorded ? data.activity[data.today][app][field] : '—';
+                }
+            }
+            const panel = $('farm-tiktok-progress');
+            const progress = data.tiktok_progress;
+            panel.hidden = !progress?.total || data.executions.tiktok !== 'running';
+            if (!panel.hidden) {
+                const bar = panel.querySelector('progress');
+                bar.max = progress.total;
+                bar.value = progress.terminadas;
+                panel.querySelector('p').textContent = progress.terminadas + ' de ' + progress.total + ' placas terminadas';
+            }
+            const upcoming = JSON.stringify([data.recorded, data.activity]);
+            if (upcoming !== signature) {
+                drawTrend(data.activity, data.recorded);
+                signature = upcoming;
+            }
+        } catch {
+            if (current === generation) {
+                $('farm-work-status').textContent = 'Historial no disponible. Los datos visibles pueden estar desactualizados.';
+            }
+        } finally {
+            if (current === generation) busy = false;
+        }
+    }
+    $('farm-period').addEventListener('change', () => refreshFarm(true));
+    window.addEventListener('DOMContentLoaded', () => refreshFarm());
+    window.addEventListener('hashchange', () => setTimeout(refreshFarm, 0));
+    setInterval(refreshFarm, 12000);
+})();
+
 function renderDashboard(state) {
     if(!$('overall')) return;
     $('overall').textContent = labels[state.state] || '--';
@@ -382,7 +493,19 @@ function renderHealth() {
     const rows = health.devices;
     const count = predicate => rows.filter(predicate).length;
     const current = health.checked_at && !health.error && Date.now() - Date.parse(health.checked_at) <= 150000;
-    if($('live-online')) $('live-online').textContent = current ? count(d => d.connection === 'CONECTADA') : '—';
+    const connected = count(d => d.connection === 'CONECTADA');
+    if($('live-online')) $('live-online').textContent = current ? connected : '—';
+    const coverage = $('live-coverage');
+    if (coverage) {
+        coverage.hidden = !current || rows.length === 0;
+        if (!coverage.hidden) {
+            const progress = coverage.querySelector('progress');
+            progress.max = rows.length;
+            progress.value = connected;
+            coverage.querySelector('small').textContent = 'de ' + rows.length + ' placas en el inventario reciente';
+        }
+    }
+    if($('live-network')) $('live-network').textContent = current ? count(d => d.connection === 'CONECTADA' && d.probe === 'https_ok') : '—';
     if($('live-absent')) $('live-absent').textContent = current ? count(d => d.association === 'PLACA_AUSENTE') : '—';
     if($('live-recovery')) $('live-recovery').textContent = current ? count(reconnectionActive) : '—';
     if($('live-at')) $('live-at').textContent = current ? 'Último inventario: ' + date(health.checked_at) : 'Inventario en vivo sin confirmar.';
@@ -485,7 +608,8 @@ async function refreshHealth() {
         renderHealth();
     } catch {
         vpnCatalogAvailable = false;
-        for (const id of ['live-online', 'live-absent', 'live-recovery']) if($(id)) $(id).textContent = '—';
+        for (const id of ['live-online', 'live-network', 'live-absent', 'live-recovery']) if($(id)) $(id).textContent = '—';
+        if($('live-coverage')) $('live-coverage').hidden = true;
         if($('live-at')) $('live-at').textContent = 'Inventario en vivo no disponible.';
         if($('proxy-audit')) $('proxy-audit').textContent = 'Proxy: lectura no disponible';
         if($('network-evidence')) $('network-evidence').textContent = 'Comprobaciones desde Android no disponibles.';

@@ -17,6 +17,13 @@ def verify_shell(page, base):
     from playwright.sync_api import expect
 
     page.goto(base + '/#resumen')
+    expect(page.locator('#farm-tiktok-total')).to_have_text('1')
+    expect(page.locator('#farm-x-total')).to_have_text('1')
+    expect(page.locator('#farm-chart .farm-day')).to_have_count(7)
+    page.locator('#farm-period').select_option('14')
+    expect(page.locator('#farm-chart .farm-day')).to_have_count(14)
+    page.locator('#farm-period').select_option('7')
+    expect(page.locator('#farm-chart .farm-day')).to_have_count(7)
     for section in ('resumen', 'dispositivos', 'red', 'operador', 'operador-x',
                     'telemetria-persistente', 'trazas', 'interacciones', 'configuracion', 'auditoria'):
         if section in ('interacciones', 'configuracion', 'auditoria'):
@@ -30,7 +37,7 @@ def verify_shell(page, base):
         expect(page.locator(f'#{section} h1')).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), section
         if section in ('operador', 'resumen'):
-            page.screenshot(path=str(ROOT / f'runs/ui-{section}.png'))
+            page.screenshot(path=str(ROOT / f'runs/ui-{section}.png'), full_page=True)
 
     page.locator('.steps a[href="#trazas"]').click()
     expect(page.locator('#trace-rows tr')).to_have_count(10)
@@ -60,7 +67,7 @@ def verify(page, base):
     from playwright.sync_api import expect
 
     page.goto(base + '/#interacciones')
-    expect(page.locator('#ix-empty')).to_be_visible()
+    expect(page.locator('#ix-rows tr')).to_have_count(2)
     page.locator('#ix-origin').select_option('true')
     expect(page.locator('#ix-rows tr')).to_have_count(3)
     page.locator('#ix-app').select_option('tiktok')
@@ -126,12 +133,21 @@ def main():
         os.environ['PANDA_ENV_FILE'] = str(empty)
         os.environ['GHOST_CURSOR_AUTOCLONE'] = '0'
         from playwright.sync_api import sync_playwright
+        from datetime import datetime, timedelta
+        from core.interaction_history import begin, finish
+        from core.operator_audit import ZONE
         from core.step_traces import simulate_ten
         from tests.test_interaction_capture import seed
         from ui import lab_api
         import uvicorn
 
         lab_api.RUTA_AUDITORIA = seed(root, [('tiktok', 'comment'), ('x', 'like'), ('x', 'retweet')])
+        db = root / 'data/operator_audit.sqlite'
+        now = datetime.now(ZONE)
+        for app, offset in [('tiktok', 0), ('x', 0), ('tiktok', 1), ('x', 4)]:
+            for index in range(1 + offset):
+                finish(db, begin(db, f'FIXTURE-{index}', 'ui-fixture', 'like', {}, app=app,
+                                 timestamp=now - timedelta(days=offset)))
         lab_api.RUTA_TRAZAS = root / 'trazas'
         simulate_ten(lab_api.RUTA_TRAZAS)
         lab_api.RUTA_TELEMETRIA = root / 'tiktok.json'

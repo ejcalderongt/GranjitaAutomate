@@ -199,6 +199,31 @@ def recent(folder=None, *, app=None, solo_errores=False, simulado=None, limit=10
     return dict(trazas=rows, invalidas=invalid, lectura_acotada=bounded or len(paths)>7)
 
 
+def scroll_counts_for_day(day, folder):
+    """Count completed real scroll commands from one complete trace segment."""
+    path = Path(folder) / f'trazas_{day.isoformat()}.jsonl'
+    if path.is_symlink() or not path.is_file():
+        return None
+    size_limit = 4 * 1024 * 1024
+    with path.open('rb') as stream:
+        raw = stream.read(size_limit + 1)
+    if len(raw) > size_limit:
+        return None
+    # Ignore an unfinished line while a writer appends its event.
+    lines = raw.rpartition(b'\n')[0].splitlines()
+    counts = dict.fromkeys(('tiktok', 'x'), 0)
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except (ValueError, UnicodeError):
+            return None
+        if (isinstance(event, dict) and event.get('app') in ('tiktok', 'x')
+                and event.get('simulado') is False and event.get('accion') == 'scroll'
+                and event.get('resultado') == 'exito'):
+            counts[event['app']] += 1
+    return counts
+
+
 def simulate_ten(folder=None):
     run_id = 'sim-' + uuid4().hex
     for index in range(10):

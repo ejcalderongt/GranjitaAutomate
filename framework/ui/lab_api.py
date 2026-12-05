@@ -25,10 +25,11 @@ from config.farm_preflight import load_synthetic_fixture, run_farm_preflight, wr
 from core.device_aliases import ALIAS_DB, read_aliases
 from core.panda_lab_status import read_dashboard
 from scripts.auditoria_integrada import proxy_status, telemetry_status
-from core.step_traces import recent as recent_traces, trace_dir
+from core.step_traces import recent as recent_traces, scroll_counts_for_day, trace_dir
 from scripts.consumo_qa import buscar_y_consumir
 from core.interaction_capture import LOGS as RUTA_AUDITORIA, csv_rows, read_evidence
 from core.operator_audit import ZONE
+from core.interaction_history import activity_by_day
 
 LOGGER = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
@@ -145,6 +146,7 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     health_wake = asyncio.Event()
     process = None
     process_x = None
+    process_x_simulated = None
     launch_token = str(uuid4())
     console_lines = deque(maxlen=100)
     console_lock = Lock()
@@ -396,6 +398,30 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     async def calentamiento():
         return {**heating_status(), "launch_token": launch_token}
 
+    @app.get('/api/resumen-operativo')
+    async def operational_summary(days: int = 7):
+        if days not in (7, 14):
+            raise HTTPException(422, 'Usa un periodo de 7 o 14 dias')
+        today = datetime.now(ZONE).date()
+        try:
+            activity, recorded = await asyncio.to_thread(
+                activity_by_day, root / 'data/operator_audit.sqlite', today, days,
+            )
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, 'No se pudo leer el historial de actividad') from None
+        try:
+            scrolls = await asyncio.to_thread(scroll_counts_for_day, today, RUTA_TRAZAS)
+        except OSError:
+            scrolls = None
+        code = process_x.poll() if process_x is not None else None
+        x_status = 'idle' if process_x is None else 'running' if code is None else 'completed' if code == 0 else 'error'
+        with console_lock:
+            progress = {key: batch_progress[key] for key in ('exitos', 'terminadas', 'total')
+                        if key in batch_progress} or None
+        return {'today': today.isoformat(), 'activity': activity, 'recorded': recorded,
+                'executions': {'tiktok': heating_status()['status'], 'x': x_status},
+                'x_simulated': process_x_simulated, 'tiktok_progress': progress, 'scrolls': scrolls}
+
     @app.post('/api/actions/lanzar-calentador')
     async def lanzar_calentador(req: LanzarRequest):
         nonlocal process, console_drained, launch_token
@@ -547,7 +573,7 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
 
     @app.post('/api/actions/x/lanzar')
     async def lanzar_x(req: LanzarXRequest):
-        nonlocal process_x
+        nonlocal process_x, process_x_simulated
         if process_x is not None and process_x.poll() is None:
             raise HTTPException(409, 'Ya hay una ejecución X activa.')
         if req.modo == 'dirigida' and not req.serial_especifico:
@@ -580,6 +606,7 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except OSError:
             raise HTTPException(503, 'No se pudo iniciar X; revisa instalación y permisos.') from None
+        process_x_simulated = req.simulado
         return {'status': 'running', 'simulado': req.simulado}
 
     @app.get('/api/telemetria_x')

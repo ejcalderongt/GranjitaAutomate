@@ -192,3 +192,16 @@ seguimiento. En pantallas pequenas se abre con Menu. Telemetria tiene su
 propia vista. Trazas muestra contadores para el conjunto filtrado y se
 presenta como fichas en movil. Herramientas incluye Auditoria real para el
 historial y exportacion. Ayuda esta disponible en la barra superior.
+
+## Centro de operacion
+
+Resumen presenta primero el inventario reciente y la proporcion conectada.
+Trabajo de hoy separa TikTok y X: intentos por accion, placas con actividad,
+fallos y scrolls registrados. Los estados de tanda vienen del servidor
+activo. La barra TikTok aparece cuando existe un total acreditado de placas.
+
+La grafica agrega intentos desde el libro de interacciones, con periodos de
+7 y 14 dias en Guatemala y tabla diaria accesible. Un intento no acredita
+publicacion. La simulacion queda fuera de los totales. Los scrolls se cuentan
+desde el archivo de trazas del dia si se puede leer completo. El bloque
+desplegable inferior muestra la corrida historica por separado.

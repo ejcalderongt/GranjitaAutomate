@@ -35,8 +35,8 @@ h3 { font-size: 1.05rem; }
 small { font-size: .86rem; color: var(--muted); }
 pre, code, .trace-code { font-family: "Cascadia Mono", Consolas, monospace; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--input); border: 1px solid var(--line); padding: 16px; border-radius: 12px; }
-.skip-link { position: fixed; left: 16px; top: 8px; transform: translateY(-180%); z-index: 20; padding: 12px; background: var(--panel); }
-.skip-link:focus { transform: translateY(0); }
+.skip-link { position: fixed; left: 16px; top: 8px; opacity: 0; pointer-events: none; z-index: 20; padding: 12px; background: var(--panel); }
+.skip-link:focus { opacity: 1; pointer-events: auto; }
 
 .topbar {
   min-height: 76px;
@@ -242,6 +242,43 @@ summary { padding: 8px 0; }
 .bar > div { flex: 1 1 180px; }
 #network-evidence, #health-summary, #proxy-audit { margin-top: 14px; }
 
+.farm-hero { --hero-glow: #294d5c; --hero-edge: #497c85; }
+.farm-health #live-network { color: #a1eaf5; }
+#live-coverage progress { display: block; height: 8px; margin: 8px 0 3px; accent-color: var(--success); }
+#live-coverage small { font-size: .76rem; }
+.farm-heading { margin: 32px 0 16px; }
+.farm-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 22px; }
+.farm-platform { border-top: 3px solid var(--platform); margin: 0; display: flex; flex-direction: column; }
+.farm-tiktok { --platform: #83e6d1; }
+.farm-x { --platform: #b5adff; }
+.farm-platform h3 { color: var(--platform); font-size: 1.32rem; }
+.farm-platform .data-tag[data-tone="running"] { color: var(--success); }
+.farm-platform .data-tag[data-tone="error"] { color: var(--danger); }
+.farm-count { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin: 12px 0; color: var(--muted); }
+.farm-count strong { font-size: clamp(2.4rem, 4vw, 4rem); line-height: 1.05; color: var(--ink); font-variant-numeric: tabular-nums; }
+.farm-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 8px 0 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.farm-metrics dt { font-size: .82rem; color: var(--muted); }
+.farm-metrics dd { margin: 3px 0 0; font-size: 1.3rem; font-weight: 700; }
+.farm-link { margin-top: auto; font-weight: 650; }
+.farm-trend .control-field { min-width: 110px; }
+.farm-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 22px; color: var(--muted); font-size: .9rem; }
+.farm-legend span::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 3px; background: var(--platform); }
+.farm-legend small { margin-left: auto; }
+.farm-chart { display: flex; gap: 7px; overflow: auto; margin: 14px 0; padding: 6px 0; }
+.farm-day { flex: 1 0 45px; display: grid; justify-items: center; gap: 6px; color: var(--muted); font-size: .78rem; white-space: nowrap; }
+.farm-bars { --chart-height: 132px; display: flex; gap: 6px; height: var(--chart-height); align-items: end; }
+.farm-bar { position: relative; width: clamp(10px, 1.3vw, 23px); height: 100%; background: var(--raised); border-radius: 5px; }
+.farm-bar progress {
+  position: absolute; width: var(--chart-height); height: 100%; max-height: clamp(10px, 1.3vw, 23px);
+  transform-origin: top left; transform: translateY(var(--chart-height)) rotate(-90deg);
+  appearance: none; background: transparent; overflow: hidden; border: 0; border-radius: 5px;
+}
+.farm-bar progress::-webkit-progress-bar { background: transparent; }
+.farm-bar progress::-webkit-progress-value { background: var(--platform); border-radius: 5px; }
+.farm-bar progress::-moz-progress-bar { background: var(--platform); border-radius: 5px; }
+.historical > summary { color: var(--muted); }
+.historical > p:first-of-type { margin-top: 12px; }
+
 .panel-dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--control-line); border-radius: 20px; padding: clamp(16px, 3vw, 30px); width: min(94vw, 38rem); max-height: 90vh; }
 .panel-dialog::backdrop { background: #080815d9; }
 .panel-dialog h3 { margin: 16px 0 7px; }
@@ -273,6 +310,7 @@ summary { padding: 8px 0; }
   .steps[data-open="true"] { grid-template-columns: 1fr 1fr; gap: 12px; }
   .steps a, .advanced-menu summary { padding-inline: 6px; }
   .operator-grid, .evidence { grid-template-columns: 1fr; }
+  .farm-platforms { grid-template-columns: 1fr; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .cards article { padding: 14px; }
   .trace-filters { grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -144,3 +144,9 @@ See framework/docs/TRAZAS_OPERADOR.md.
 
 - [x] Verificar las diez vistas y el reporte en navegador.
 - [ ] Validar la lectura de Vision y la evidencia de publicacion con una prueba real autorizada.
+
+
+## 2026-12-05 - Centro de operacion
+
+- [x] Verificar agregacion, exclusiones y grafica por red en Edge.
+- [ ] Restablecer permiso de escritura del remoto para publicar los commits locales si el push sigue rechazado.

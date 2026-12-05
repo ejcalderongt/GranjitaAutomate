@@ -1,6 +1,6 @@
 import base64
 import csv
-from datetime import datetime
+from datetime import datetime, timedelta
 import io
 import json
 from pathlib import Path
@@ -12,7 +12,9 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 
 from core.interaction_capture import VISION_AUDIT_PROMPT, audit_attempt, vision_metadata
-from core.operator_audit import ZONE
+from core.interaction_history import begin, finish
+from core.operator_audit import ZONE, record
+from core.step_traces import record as record_trace
 from ui import lab_api
 
 
@@ -83,3 +85,31 @@ class InteractionEvidenceTests(unittest.TestCase):
         for name in ('serial_especifico', 'serial'):
             for value in ('192.168.1.150:5555', 'DEMO-USB'):
                 self.assertEqual(lab_api.LanzarXRequest.model_validate({name: value}).serial_especifico, value)
+
+    def test_dashboard_aggregates_networks_and_excludes_simulation_and_duplicates(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            logs = seed(root)
+            db = root / 'data/operator_audit.sqlite'
+            now = datetime.now(ZONE)
+            today = now.date().isoformat()
+            yesterday = (now - timedelta(days=1)).date().isoformat()
+            attempt = begin(db, 'plate-one', 'tt-run', 'like', {})
+            record(db, 'plate-one', 'like', 'input_finished_unconfirmed', run_id='tt-run')
+            finish(db, attempt)
+            finish(db, begin(db, 'plate-one', 'tt-run', 'comment', {}), failed=True)
+            finish(db, begin(db, 'plate-two', 'x-run', 'retweet', {}, app='x'))
+            finish(db, begin(db, 'plate-two', 'x-run', 'like', {}, app='x', timestamp=now - timedelta(days=1)))
+            for app, simulated in [('x', False), ('x', True), ('tiktok', False)]:
+                record_trace('test-plate', app, 'scroll', 'exito', simulado=simulated, folder=logs)
+            with patch.object(lab_api, 'RUTA_TRAZAS', logs), TestClient(lab_api.create_app(root), base_url='http://localhost') as client:
+                body = client.get('/api/resumen-operativo').json()
+                self.assertEqual(body['executions'], {'tiktok': 'idle', 'x': 'idle'})
+                self.assertEqual(len(body['activity']), 7)
+                self.assertEqual(body['activity'][today]['tiktok'],
+                                 dict(total=2, likes=1, comments=1, retweets=0, completed=1, failed=1, open=0, devices=1))
+                self.assertEqual(body['activity'][today]['x']['retweets'], 1)
+                self.assertEqual(body['activity'][yesterday]['x']['likes'], 1)
+                self.assertEqual(body['scrolls'], {'tiktok': 1, 'x': 1})
+                self.assertEqual(client.get('/api/resumen-operativo?days=1').status_code, 422)
+                self.assertEqual(len(client.get('/api/resumen-operativo?days=14').json()['activity']), 14)
