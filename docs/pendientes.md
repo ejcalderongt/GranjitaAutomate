@@ -119,3 +119,28 @@
 ## 2026-12-02 - Operator proxy
 - [x] Correct installed Super Proxy package and safe ADB errors.
 - [ ] End-to-end warming remains unverified; no live run executed for this fix.
+
+## 2026-12-02 - Interaction ledger
+- [x] Search, filters, attempt text, legacy compatibility and publication coverage.
+- [ ] Validate real post field mappings and independent publication confirmation.
+
+
+
+## 2026-12-05 - Step trace audit
+- [x] Install Trazas tab, structured Vision context and simulated thematic QA.
+- [x] Validate synthetic browser filters and both isolated test suites.
+- [ ] Validate real search selectors and independent publication evidence.
+- [ ] Isolate pending repository changes before remote synchronization.
+See framework/docs/TRAZAS_OPERADOR.md.
+
+
+## 2026-12-05 - Evidencia de interacciones
+
+- [x] Verificar visor y reporte en Edge con cinco intentos sinteticos.
+- [ ] Verificar por separado la lectura de metadatos y la publicacion real en una prueba autorizada.
+
+
+## 2026-12-05 - Rediseno y auditoria
+
+- [x] Verificar las diez vistas y el reporte en navegador.
+- [ ] Validar la lectura de Vision y la evidencia de publicacion con una prueba real autorizada.

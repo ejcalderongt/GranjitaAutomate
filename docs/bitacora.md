@@ -204,3 +204,35 @@ fisicas ni Vision. Suite: 338 pruebas aprobadas. Ver framework/docs/PANDA_MASIVO
 Corrected Super Proxy package in the active worker and added safe ADB failure
 reasons. Isolated device launch accepted with code 0. No warming or Vision run.
 Details: framework/docs/OPERATOR_PROXY_FIX_2026-12-02.md.
+
+## 2026-12-02 - Publication and comment ledger
+
+Added an indexed private interaction ledger and a searchable local panel with
+paging, context coverage, repeated-comment indicators and attempt details.
+Legacy comment text remains readable without invented post identification.
+Physical read-only metadata sample did not expose author/description/link;
+real post identification remains unverified. No warming or Vision executed.
+See framework/docs/INTERACTION_LEDGER.md.
+
+
+## 2026-12-05 - Step traces installed
+
+Installed step-level JSONL audit for TikTok worker, legacy heater and X.
+Local Trazas tab exposes bounded recent events and app/error/simulation filters.
+Synthetic browser check passed with ten events (five successes, five failures).
+Local suite: 356 passed. Operational framework suite: 592 passed.
+No live device action or Vision request executed. Thematic consumption is an
+explicit simulation; real search mappings and independent publication proof
+remain unverified. See framework/docs/TRAZAS_OPERADOR.md.
+Deployment files remain local: existing unrelated pending changes are preserved;
+no mixed commit or remote synchronization was performed.
+
+
+## 2026-12-05 - Auditoria con capturas
+
+Panel local actualizado con formularios ADB equivalentes, visor de evidencias, filtros por red y accion, exportacion CSV y ayuda. Verificacion en Edge con cinco intentos simulados y 595 pruebas aprobadas. Sin acciones reales. Ver framework/docs/AUDITORIA_CAPTURAS.md.
+
+
+## 2026-12-05 - Rediseno integral del panel
+
+Se instalo navegacion adaptable, controles consistentes y estilos compartidos en las diez vistas. Auditoria real quedo en Herramientas con filtros por origen, descripcion, visor y descarga de PNG y exportacion CSV. Edge verifico diez vistas y tres intentos sinteticos. 595 pruebas aprobadas. Evidencia local: framework/runs/rediseno-panel-validacion.json.

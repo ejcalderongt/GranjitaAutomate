@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>AGX | Laboratorio QA</title>
+  <title>Granjita Automate | Panel de operaci&oacute;n</title>
   <link rel="stylesheet" href="/static/style.css">
 <style>
 #consola-ejecucion { margin: 14px 0 0; padding: 12px; border: 1px solid #334155; border-radius: 8px; background: #111827; color: #f8fafc; }
@@ -14,21 +14,39 @@
 </style>
 </head>
 <body>
-<header><span class="mark">GranjitaAutomateTiktok</span><span class="badge">Laboratorio local</span></header>
-<main>
-  <nav class="steps" aria-label="Flujo del laboratorio">
-    <a href="#resumen" aria-current="step">Resumen</a>
-    <a href="#dispositivos">Dispositivos</a>
-    <a href="#red">Red y proxies</a><a href="#telemetria-persistente">Telemetria</a>
-    <a href="#interacciones">Interacciones</a>
-    <details class="advanced-menu"><summary>Herramientas</summary><a href="#configuracion">Configuracion</a><a href="#auditoria">Auditoria tecnica</a></details>
-    <a href="#operador">Operador</a>
+<a class="skip-link" href="#contenido">Saltar al contenido</a>
+<header class="topbar">
+  <a class="brand mark" href="#resumen"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Granjita <strong>Automate</strong></a>
+  <div class="top-actions">
+    <span class="local-label">Panel local</span>
+    <button id="panel-help" class="secondary" type="button"><span class="help-icon" aria-hidden="true">?</span> Ayuda</button>
+    <button id="nav-toggle" class="secondary" type="button" aria-controls="workspace-nav" aria-expanded="false">Men&uacute;</button>
+  </div>
+</header>
+<div class="workspace">
+  <aside class="sidebar">
+  <nav id="workspace-nav" class="steps" aria-label="Flujo del laboratorio">
+    <div class="nav-group"><span class="nav-heading">Laboratorio</span>
+      <a href="#resumen" aria-current="step"><span aria-hidden="true">&#9638;</span>Resumen</a>
+      <a href="#dispositivos"><span aria-hidden="true">&#9635;</span>Dispositivos</a>
+      <a href="#red"><span aria-hidden="true">&#8646;</span>Red y proxies</a>
+    </div>
+    <div class="nav-group"><span class="nav-heading">Operaci&oacute;n</span>
+      <a href="#operador" class="tiktok-accent"><span aria-hidden="true">&#9835;</span>Operador TikTok</a>
+      <a href="#operador-x" class="x-accent"><span aria-hidden="true">X</span>Operador X</a>
+    </div>
+    <div class="nav-group"><span class="nav-heading">Seguimiento</span>
+      <a href="#telemetria-persistente"><span aria-hidden="true">&#8779;</span>Telemetr&iacute;a</a>
+      <a href="#trazas"><span aria-hidden="true">&#8942;</span>Trazas</a>
+    </div>
+    <details class="advanced-menu"><summary>Herramientas</summary><a href="#interacciones"><span aria-hidden="true">&#9745;</span>Auditor&iacute;a real</a><a href="#configuracion"><span aria-hidden="true">&#9881;</span>Configuraci&oacute;n</a><a href="#auditoria"><span aria-hidden="true">&#9678;</span>Auditor&iacute;a t&eacute;cnica</a></details>
   </nav>
+  </aside>
+<main id="contenido" tabindex="-1">
 
   <div id="resumen" class="step">
-  <p class="eyebrow">INVENTARIO EN VIVO</p>
-  <h1>Estado del laboratorio</h1>
-  <p id="live-at">Esperando el inventario en vivo.</p>
+  <div class="operator-hero"><div><h1>Estado del laboratorio</h1>
+  <p id="live-at">Esperando el inventario en vivo.</p></div><a class="step-link" href="#dispositivos">Ver dispositivos &rarr;</a></div>
   <section class="cards" aria-label="Conexiones actuales">
     <article><span>Conectadas por ADB</span><h2 id="live-online">—</h2></article>
     <article><span>Ausentes en Panda</span><h2 id="live-absent">—</h2></article>
@@ -48,6 +66,7 @@
   </div>
 
   <div id="dispositivos" class="step" hidden>
+  <div class="operator-hero"><div><h1>Dispositivos</h1><p>Consulta la conexi&oacute;n, la direcci&oacute;n ADB y el inventario de cada placa.</p></div></div>
   <section class="panel" aria-labelledby="health-title">
     <h2 id="health-title">Conexión de placas</h2>
     <p id="health-summary" aria-live="polite">Esperando el inventario en vivo.</p>
@@ -78,8 +97,9 @@
   </div>
 
   <div id="red" class="step" hidden>
+    <div class="operator-hero"><div><h1>Red y proxies</h1><p>Comprueba la conectividad de las placas y revisa la evidencia de salida.</p></div></div>
     <section class="panel">
-      <h2>Red y proxies</h2>
+      <h2>Estado de la red</h2>
       <p id="proxy-audit">Consultando configuración de proxy…</p>
       <p id="network-evidence">Esperando las comprobaciones desde Android.</p>
       <div id="proxy-plates" class="table-wrap"></div><details><summary>Como interpretar la red</summary><dl class="settings">
@@ -92,8 +112,9 @@
   </div>
 
   <div id="configuracion" class="step" hidden>
+    <div class="operator-hero"><div><h1>Configuraci&oacute;n</h1><p>Consulta los par&aacute;metros del laboratorio y las opciones del servidor.</p></div></div>
     <section class="panel">
-<button id="reiniciar-panel" class="secondary" type="button">Reiniciar servidor</button><p id="status-reinicio" role="status"></p><h2>Configuracion del laboratorio</h2><p>Herramientas de mantenimiento para revisar parametros cuando se investiga un incidente. Este menu organiza la interfaz; no constituye un control de acceso.</p>
+      <h2>Par&aacute;metros del laboratorio</h2>
       <dl class="settings">
         <div><dt>Inventario ADB</dt><dd><code>config/adb_servers.json</code> y destinos privados del servidor.</dd></div>
         <div><dt>Proxy y país objetivo</dt><dd>Archivo privado <code>.env</code> del framework. Las credenciales se gestionan en el servidor.</dd></div>
@@ -101,12 +122,15 @@
         <div><dt>Consola</dt><dd>El servicio se inicia con la tarea de Windows GranjitaAutomateTiktok.</dd></div>
       </dl>
       <a class="step-link" href="#red">Ver estado del proxy</a>
+      <button id="reiniciar-panel" class="secondary" type="button">Reiniciar servidor</button>
+      <p id="status-reinicio" role="status"></p>
     </section>
   </div>
 
   <div id="auditoria" class="step" hidden>
+  <div class="operator-hero"><div><h1>Auditor&iacute;a t&eacute;cnica</h1><p>Consulta las verificaciones y los informes de preparaci&oacute;n.</p></div></div>
   <section class="panel">
-    <h2>Auditoria tecnica</h2><p>El preflight verifica restricciones antes de ejecutar. La prueba sintetica no comprueba likes reales. Usa estos informes para investigar fallos de preparacion.</p>
+    <h2>Comprobaciones del laboratorio</h2>
     <p id="telemetry-summary">Consultando historial local…</p>
     <section class="bar">
       <div><h2>Verificacion sintetica</h2><p id="reason"></p><strong id="status"></strong></div>
@@ -121,30 +145,142 @@
   </div>
 
   <div id="operador" class="step" hidden>
-    <p class="eyebrow">CENTRO DE OPERACION</p><h1>Tu espacio de trabajo</h1><p>Prepara una tanda, observa su avance y consulta cada accion desde un mismo lugar.</p>
+    <div class="operator-hero theme-tiktok"><div><h1>Operador TikTok</h1><p>Selecciona una placa o una tanda y sigue la ejecuci&oacute;n en vivo.</p></div><a href="#interacciones" class="step-link">Consultar auditor&iacute;a &rarr;</a></div>
     <div class="operator-grid">
       <section class="panel operator-panel"><h2>Preparar ejecucion</h2>
         <div class="operator-modes"><label><input type="radio" name="modo" value="tanda" checked><span>Tanda de placas</span></label><label><input type="radio" name="modo" value="dirigida"><span>Una placa</span></label></div>
         <div id="modo-tanda"><div class="operator-field"><label for="limite-placas">Cuantas placas</label><input type="number" id="limite-placas" value="2" min="1" max="40"><small>Hasta 3 placas se procesan a la vez.</small></div><div class="operator-field"><label for="videos-placa">Videos por placa</label><input type="number" id="videos-placa" value="1" min="1" max="100" required aria-describedby="videos-aviso"></div></div>
-        <div id="modo-dirigida" hidden><div class="operator-field"><label for="serial-especifico">Direccion ADB de la placa</label><input type="text" id="serial-especifico" placeholder="Selecciona el serial de Dispositivos"></div><div class="operator-field"><label for="videos-placa-dirigida">Videos a procesar</label><input type="number" id="videos-placa-dirigida" value="1" min="1" max="100" required aria-describedby="videos-aviso"></div></div>
+        <div id="modo-dirigida" hidden><div class="operator-field"><label for="serial-especifico">Direcci&oacute;n ADB de la placa</label><input type="text" id="serial-especifico" placeholder="Ej: 192.168.1.150:5555" maxlength="128" autocomplete="off" spellcheck="false"><small>IP con puerto o serial USB.</small></div><div class="operator-field"><label for="videos-placa-dirigida">Videos a procesar</label><input type="number" id="videos-placa-dirigida" value="1" min="1" max="100" required aria-describedby="videos-aviso"></div></div>
         <p id="videos-aviso">De 1 a 100 videos. Si la pantalla deja de acreditar el feed, esa placa se detiene para evitar un bucle dentro de un perfil.</p>
         <button id="iniciar-calentamiento" class="operator-start" type="button">Iniciar calentamiento</button><p id="status-calentador" role="status"></p>
       </section>
       <section id="consola-ejecucion" class="panel operator-panel" aria-labelledby="consola-titulo"><h2 id="consola-titulo">Ejecucion en vivo</h2><p id="consola-estado" role="status">Esperando una ejecucion.</p><div id="tanda-progreso" hidden><progress id="tanda-barra" max="1" value="0" aria-label="Progreso de la tanda"></progress><p id="tanda-estado" role="status"></p></div><pre id="consola-output" tabindex="0" aria-label="Salida del calentador"></pre><p>Un toque ejecutado se registra como intento. La publicacion requiere confirmacion independiente.</p></section>
     </div>
+    <details class="panel"><summary>Campana: ensayo tematico de solo lectura</summary>
+      <label for="tt-palabra-clave">Palabra clave de interes</label><input id="tt-palabra-clave" maxlength="80" placeholder="Cocina">
+      <button id="tt-consumo-qa" type="button">Simular busqueda y consumo TikTok</button>
+      <p id="tt-consumo-status" role="status"></p><p>Ensayo sin placas ni red. No publica interacciones ni acredita navegacion real.</p>
+    </details>
   </div>
-  <section id="telemetria-persistente" class="panel">
-    <div class="operator-heading"><div><p class="eyebrow">OBSERVABILIDAD</p><h2>Telemetria e historial</h2></div><span class="badge">Actualizacion cada 5 s</span></div>
+  <div id="telemetria-persistente" class="step" hidden>
+    <div class="operator-hero"><div><h1>Telemetr&iacute;a</h1><p>Consulta los contadores por placa y los intentos registrados en el periodo.</p></div><a class="step-link" href="#interacciones">Abrir auditor&iacute;a &rarr;</a></div>
+    <section class="panel">
     <div class="history-filters"><label>Desde <input id="history-from" type="date"></label><label>Hasta <input id="history-to" type="date"></label><button id="history-today">Hoy</button><button id="history-week" class="secondary">7 dias</button></div>
     <p id="history-status" role="status"></p>
     <section class="cards"><article><span>Scrolls del periodo</span><h2 id="total-scrolls">--</h2></article><article><span>Intentos de like</span><h2 id="total-likes">--</h2></article><article><span>Intentos de comentario</span><h2 id="total-comentarios">--</h2></article><article><span>Frenos</span><h2 id="total-frenos">--</h2></article></section>
     <div class="table-wrap"><table><thead><tr><th>Placa</th><th>Estado</th><th>Scrolls</th><th>Likes intentados</th><th>Comentarios intentados</th><th>Frenos</th></tr></thead><tbody id="telemetria-rows"></tbody></table></div>
     <details id="interaction-details"><summary>Explorar acciones y destinos</summary><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Placa</th><th>Accion</th><th>Destino observado</th><th>Resultado</th></tr></thead><tbody id="event-rows"></tbody></table></div></details>
-  </section>
-  <div id="interacciones" class="step" hidden><section class="panel"><h2>Historial de interacciones</h2><p>La tabla de telemetria permite consultar acciones y destinos. Los eventos antiguos son agregados: su publicacion y destino no se pueden reconstruir. Vision se procesa en memoria; las nuevas capturas no se guardan.</p></section></div>
+    </section>
+  </div>
+  <div id="interacciones" class="step" hidden>
+    <div class="operator-hero"><div><h1>Auditor&iacute;a de interacciones</h1>
+      <p>Revisa el contenido observado, el comentario y la evidencia de cada intento.</p></div>
+      <a class="action-link" id="ix-export" href="/api/interacciones/exportar?simulado=false">Exportar a CSV</a>
+    </div>
+    <section class="panel interaction-toolbar">
+      <div class="interaction-filters">
+        <label>Desde<input id="ix-from" type="date"></label><label>Hasta<input id="ix-to" type="date"></label>
+        <label>Red<select id="ix-app"><option value="">Todas</option><option value="tiktok">TikTok</option><option value="x">X</option></select></label>
+        <label>Acci&oacute;n<select id="ix-action"><option value="">Todas</option><option value="like">Like</option><option value="comment">Comentario</option><option value="retweet">Retweet</option></select></label>
+        <label>Origen<select id="ix-origin"><option value="false">Ejecuciones reales</option><option value="true">Simulaciones</option><option value="">Todos</option></select></label>
+        <label>Estado<select id="ix-outcome"><option value="">Todos</option><option value="attempt_started_unconfirmed">Intento iniciado</option><option value="input_finished_unconfirmed">Entrada ejecutada, sin confirmar</option><option value="failed_unconfirmed">Fallo, resultado sin confirmar</option></select></label>
+        <label>Publicacion<select id="ix-context"><option value="">Todas</option><option value="identified">Con enlace identificado</option><option value="missing">Sin enlace identificado</option></select></label>
+        <label>Placa<input id="ix-serial" placeholder="Direccion ADB exacta" autocomplete="off"></label>
+        <label class="interaction-search">Buscar<input id="ix-query" type="search" maxlength="200" placeholder="Comentario, descripcion, autor, ID o placa"></label>
+      </div>
+      <div class="interaction-actions"><button id="ix-today" class="secondary">Hoy</button><button id="ix-week" class="secondary">7 d&iacute;as</button><button id="ix-refresh">Actualizar</button><span id="ix-status" role="status" aria-live="polite">Esperando consulta.</span></div>
+      <p id="ix-export-scope" class="export-scope">El CSV incluye los intentos de origen real de hoy, seg&uacute;n la fecha de Guatemala.</p>
+    </section>
+    <section class="cards" aria-label="Resumen de los filtros"><article><span>Intentos registrados</span><h2 id="ix-total">--</h2></article><article><span>Likes intentados</span><h2 id="ix-likes">--</h2></article><article><span>Comentarios intentados</span><h2 id="ix-comments">--</h2></article><article><span>Con enlace de publicacion</span><h2 id="ix-identified">--</h2></article></section>
+    <section class="panel"><p id="ix-coverage">El historial anterior puede carecer de destino y descripcion.</p>
+      <div class="table-wrap"><table><thead><tr><th>Fecha y hora</th><th>App</th><th>Placa</th><th>Acci&oacute;n</th><th>Perfil autor</th><th>Descripci&oacute;n observada</th><th>Comentario intentado</th><th>Evidencia</th></tr></thead><tbody id="ix-rows"></tbody></table></div>
+      <p id="ix-empty" hidden>No hay interacciones que coincidan con los filtros.</p>
+      <div class="interaction-actions"><button id="ix-prev" class="secondary" disabled>Anterior</button><span id="ix-page">Pagina 1</span><button id="ix-next" class="secondary" disabled>Siguiente</button></div>
+    </section>
+    <section id="ix-detail" class="panel" hidden aria-labelledby="ix-detail-title"><div class="operator-heading"><h2 id="ix-detail-title">Detalle del intento</h2><button id="ix-close" class="secondary">Cerrar detalle</button></div><dl id="ix-fields" class="interaction-fields"></dl></section>
+  </div>
+  <div id="operador-x" class="step" hidden>
+    <div class="operator-hero theme-x"><div><h1>Operador X</h1><p>Configura la ejecuci&oacute;n y revisa el avance por placa.</p></div><a href="#interacciones" class="step-link">Consultar auditor&iacute;a &rarr;</a></div>
+    <div class="operator-grid">
+    <section class="panel operator-panel x-controls">
+      <h2>Preparar ejecuci&oacute;n</h2>
+      <form id="x-form">
+        <div class="operator-field"><label for="x-modo">Modo</label>
+        <select id="x-modo"><option value="tanda">Tanda Normal</option><option value="dirigida">Prueba Dirigida</option><option value="campana">Campaña</option></select></div>
+        <div id="x-campana-qa" hidden><label for="x-palabra-clave">Palabra clave de interes</label><input id="x-palabra-clave" maxlength="80" placeholder="Cocina">
+        <button id="x-consumo-qa" type="button">Simular busqueda y consumo X</button><p id="x-consumo-status" role="status"></p>
+        <p>Ensayo tematico separado, sin acciones sociales ni dispositivos.</p></div>
+        <div class="operator-field"><label for="x-limite">L&iacute;mite de placas</label><input id="x-limite" type="number" min="1" max="32" value="2" required></div>
+        <div class="operator-field"><label for="x-serial">Direcci&oacute;n ADB de la placa</label><input id="x-serial" maxlength="128" placeholder="Ej: 192.168.1.150:5555" autocomplete="off" spellcheck="false"><small>IP con puerto o serial USB.</small></div>
+        <div class="operator-field"><label for="x-tweets">Tweets por placa</label><input id="x-tweets" type="number" min="1" max="100" value="1" required></div>
+        <label class="operator-toggle"><input id="x-simulado" type="checkbox" checked> Simulación sin ADB ni llamadas a OpenAI</label>
+        <details><summary>Opciones de interacci&oacute;n</summary>
+        <fieldset><legend>Acciones por tweet</legend>
+          <label><input id="x-like" type="checkbox"> Like</label>
+          <label><input id="x-retweet" type="checkbox"> Retweet</label>
+          <label><input id="x-comentar" type="checkbox"> Comentar</label>
+        </fieldset>
+        <div class="operator-field"><label for="x-comentario">Comentario (ASCII simple, m&aacute;ximo 200 caracteres)</label><input id="x-comentario" maxlength="200"></div>
+        <label><input id="x-calibrado" type="checkbox"> Coordenadas de X calibradas para 1080 × 2280</label>
+        <p>Campaña aplica las acciones seleccionadas al timeline. Los contadores reales registran intentos; no confirman publicaciones. La visión envía la captura a OpenAI y detiene la placa ante bloqueos o incertidumbre.</p>
+        <p>Comparte las placas y la red Android existentes: espera a que TikTok termine antes de una ejecución real. La configuración no acredita la salida por proxy.</p>
+        </details>
+        <button id="x-iniciar" class="operator-start" type="submit">Iniciar X</button>
+      </form>
+    </section>
+    <section class="panel operator-panel">
+      <h2>Ejecuci&oacute;n en vivo</h2>
+      <p id="x-status" role="status">Sin ejecución X.</p>
+      <p id="x-resumen"></p>
+      <div class="table-wrap"><table><thead><tr><th>Placa</th><th>Estado</th><th>Origen</th><th>Scrolls</th><th>Likes</th><th>Retweets</th><th>Comentarios</th></tr></thead><tbody id="x-rows"></tbody></table></div>
+      <p id="x-error" role="alert"></p>
+    </section>
+    </div>
+  </div>
+  <div id="trazas" class="step" hidden>
+    <div class="operator-hero trace-hero">
+      <div><h1>Trazas TikTok y X</h1><p>Revisa cada paso de la ejecuci&oacute;n por placa, desde la captura hasta el resultado del comando.</p></div>
+      <a class="step-link" href="#interacciones">Abrir auditor&iacute;a &rarr;</a>
+    </div>
+    <section class="cards trace-metrics" aria-label="Resumen de los eventos visibles">
+      <article><span>Eventos visibles</span><h2 id="trace-count">&mdash;</h2></article>
+      <article class="stat-success"><span>Pasos completados</span><h2 id="trace-success">&mdash;</h2></article>
+      <article class="stat-error"><span>Fallos</span><h2 id="trace-failures">&mdash;</h2></article>
+      <article><span>Eventos simulados</span><h2 id="trace-simulated">&mdash;</h2></article>
+    </section>
+    <section class="panel trace-panel" aria-labelledby="trace-list-title">
+      <div class="panel-heading"><div><h2 id="trace-list-title">Registro de eventos</h2><p id="trace-status" role="status">Esperando trazas.</p></div><button id="trace-refresh" type="button" class="secondary"><span aria-hidden="true">&#8635;</span> Actualizar</button></div>
+      <div class="trace-filters">
+        <label class="control-field">Aplicaci&oacute;n<select id="trace-app"><option value="">Todas</option><option value="tiktok">TikTok</option><option value="x">X</option></select></label>
+        <label class="control-field">Origen<select id="trace-source"><option value="">Todos</option><option value="true">Simulados</option><option value="false">Reales</option></select></label>
+        <label class="check-tile"><input id="trace-errors" type="checkbox"><span>Solo errores</span></label>
+      </div>
+      <p id="trace-error" role="alert"></p>
+      <div class="table-wrap trace-table"><table aria-label="Eventos de ejecuci&oacute;n"><thead><tr><th>Fecha y hora</th><th>Placa</th><th>App</th><th>Acci&oacute;n</th><th>Resultado</th><th>Evidencia</th><th>Detalle</th><th>Duraci&oacute;n</th><th>Visi&oacute;n</th></tr></thead><tbody id="trace-rows"></tbody></table></div>
+      <p id="trace-empty" class="operator-empty" hidden>No hay eventos que coincidan con los filtros.</p>
+      <p class="trace-note">El resultado se refiere al paso registrado. La publicaci&oacute;n de una interacci&oacute;n requiere confirmaci&oacute;n.</p>
+    </section>
+  </div>
   <p id="error" role="alert"></p>
 </main>
+</div>
+
+<dialog id="help-dialog" class="panel-dialog" aria-labelledby="help-title">
+  <div class="dialog-heading"><h2 id="help-title">C&oacute;mo usar el panel</h2><form method="dialog"><button class="secondary" aria-label="Cerrar ayuda">Cerrar</button></form></div>
+  <h3>Elegir una placa</h3><p>Abre Dispositivos y copia la direcci&oacute;n ADB. En prueba dirigida puedes usar una IP con puerto o un serial USB.</p>
+  <h3>Revisar una ejecuci&oacute;n</h3><p>Consulta el estado y el avance desde el operador de cada red. En Auditor&iacute;a puedes filtrar intentos y abrir sus capturas.</p>
+  <h3>Interpretar la evidencia</h3><p>La captura previa muestra el contexto. La posterior muestra la pantalla tras el intento. Comprueba visualmente el resultado antes de reportar una publicaci&oacute;n.</p>
+</dialog>
+<dialog id="ix-capture-dialog" class="panel-dialog capture-dialog" aria-labelledby="ix-capture-title">
+  <div class="dialog-heading"><h2 id="ix-capture-title">Captura de auditor&iacute;a</h2><form method="dialog"><button class="secondary" aria-label="Cerrar captura">Cerrar</button></form></div>
+  <p id="ix-capture-context"></p>
+  <div class="interaction-actions" aria-label="Elegir momento de la captura"><button type="button" id="ix-capture-before" class="secondary">Antes del intento</button><button type="button" id="ix-capture-after" class="secondary">Despu&eacute;s del intento</button></div>
+  <p id="ix-capture-status" role="status"></p>
+  <a id="ix-capture-download" class="step-link" download hidden>Descargar PNG</a>
+  <img id="ix-capture-image" alt="Pantalla registrada durante el intento" hidden>
+</dialog>
 
 <script src="/static/app.js"></script>
+<script src="/static/interactions.js"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 from pathlib import Path
 import subprocess
+from contextlib import contextmanager
 import json
 import time
 import base64
@@ -7,7 +8,10 @@ import os
 import requests
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from core.step_traces import step, inspect_vision, VISION_PROMPT
 from core.operator_audit import record
+from core.interaction_history import context_from_nodes, begin as begin_interaction, finish as finish_interaction
+from core.interaction_capture import audit_attempt
 import xml.etree.ElementTree as ET
 from uuid import uuid4
 sys.path.insert(0, r"C:\Users\labor\OneDrive\Documents")
@@ -91,17 +95,20 @@ def obtener_placas_conectadas():
     print(f"\nTotal: {len(placas)} placas conectadas.")
     return placas
 
+@step('tiktok', 'captura', evidence='comando')
 def capturar_pantalla(puerto, serial):
     proceso = ejecutar_adb(puerto, ["-s", serial, "exec-out", "screencap", "-p"])
     if not proceso.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("Captura no es PNG valido")
     return proceso.stdout
 
+@step('tiktok', 'apertura', evidence='comando')
 def abrir_tiktok(puerto, serial):
     print(f"  [{serial}] Abriendo TikTok...")
     ejecutar_adb(puerto, ["-s", serial, "shell", "am", "start", "-n", "com.zhiliaoapp.musically/com.ss.android.ugc.aweme.splash.SplashActivity"])
     time.sleep(6)
 
+@step('tiktok', 'like', evidence='comando')
 def hacer_like(puerto, serial):
     print(f"  [{serial}] Dando like...")
     ejecutar_adb(puerto, ["-s", serial, "shell", "input", "tap", "540", "1200"])
@@ -109,7 +116,8 @@ def hacer_like(puerto, serial):
     ejecutar_adb(puerto, ["-s", serial, "shell", "input", "tap", "540", "1200"])
     time.sleep(1)
 
-def hacer_comentario(puerto, serial):
+@step('tiktok', 'comentario', evidence='comando')
+def hacer_comentario(puerto, serial, texto=None):
     def adb_input(*args):
         resultado = ejecutar_adb(puerto, ["-s", serial, "shell", "input", *args])
         if resultado.returncode:
@@ -132,7 +140,7 @@ def hacer_comentario(puerto, serial):
         adb_input("tap", "330", "2075")
         time.sleep(1.5)
 
-        texto = random.choice(COMENTARIOS)
+        texto = texto if texto is not None else random.choice(COMENTARIOS)
         record(AUDIT, serial, "comment_text", "Texto intentado: " + texto, run_id=RUN_ID)
         adb_input("text", texto.replace(" ", "%s"))
         time.sleep(1)
@@ -151,6 +159,7 @@ def hacer_comentario(puerto, serial):
             except Exception:
                 raise RuntimeError('COMMENT_CLOSE_FAILED') from None
 
+@step('tiktok', 'scroll', evidence='comando')
 def hacer_scroll(puerto, serial):
     print(f"  [{serial}] Ejecutando scroll...")
     ejecutar_adb(puerto, ["-s", serial, "shell", "input", "swipe", "500", "1500", "500", "500", "300"])
@@ -159,15 +168,17 @@ def hacer_scroll(puerto, serial):
 # ==========================================
 # 2. VISION
 # ==========================================
+@step('tiktok', 'vision', serial_index=None, success=False)
 def evaluar_con_vision(imagen_bytes: bytes) -> str:
+    started = time.monotonic()
     print("  Enviando captura a Vision...")
     b64_img = base64.b64encode(imagen_bytes).decode("utf-8")
-    prompt = "Eres un inspector. Responde SOLO con 'PASS' si ves el feed de TikTok normal, o 'BLOQUEO' si ves captcha, login o pantalla de error."
+    prompt = VISION_PROMPT
     headers = {"Authorization": f"Bearer {OPENAI_API_KEY}", "Content-Type": "application/json"}
     payload = {"model": "gpt-4o", "messages": [{"role": "user", "content": [
         {"type": "text", "text": prompt},
         {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64_img}"}}
-    ]}], "max_tokens": 10}
+    ]}], "response_format": {"type": "json_object"}, "max_tokens": 180}
     try:
         r = requests.post("https://api.openai.com/v1/chat/completions", headers=headers, json=payload, timeout=15)
     except requests.RequestException:
@@ -201,9 +212,8 @@ def evaluar_con_vision(imagen_bytes: bytes) -> str:
         if message.get("refusal"):
             raise ValueError()
         text = message["content"]
-        if not isinstance(text, str) or text.strip().upper() not in ("PASS", "BLOQUEO"):
-            raise ValueError()
-        return text.strip().upper()
+        ready = inspect_vision(text, 'tiktok', elapsed_ms=int((time.monotonic()-started)*1000))
+        return 'PASS' if ready else 'BLOQUEO'
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise RuntimeError("VISION_RESPONSE_INVALID: lectura no comprobada; no es bloqueo detectado") from None
 
@@ -227,7 +237,8 @@ def screen_state(puerto, serial):
     nodes = list(xml.iter('node'))
     feed = any((n.get('text','').casefold() in ('para ti', 'for you')) and n.get('selected') == 'true' for n in nodes)
     target = next((n.get('text') for n in nodes if n.get('text','').startswith('@') and len(n.get('text','')) < 100), None)
-    return {'feed':feed, 'target':target, 'reason':'FEED_SELECTED' if feed else 'FEED_NOT_PROVEN'}
+    return {'feed':feed, 'target':target, 'context':context_from_nodes(nodes),
+            'reason':'FEED_SELECTED' if feed else 'FEED_NOT_PROVEN'}
 
 
 def require_feed(puerto, serial, phase):
@@ -238,6 +249,25 @@ def require_feed(puerto, serial, phase):
     return state
 
 
+@contextmanager
+def track_interaction(puerto, serial, action, state, comment):
+    context = state.get('context', {})
+    if __name__ == '__main__':
+        with audit_attempt('tiktok', serial, action, lambda: capturar_pantalla(puerto, serial),
+                           comment=comment, context=context, run_id=RUN_ID, db_path=AUDIT):
+            yield
+        return
+    identifier = begin_interaction(AUDIT, serial, RUN_ID, action, context, comment)
+    try:
+        yield
+    except Exception:
+        finish_interaction(AUDIT, identifier, failed=True)
+        raise
+    else:
+        finish_interaction(AUDIT, identifier)
+
+
+@step('tiktok', 'ciclo', evidence='sin_confirmar')
 def procesar_placa(puerto, serial, videos_por_placa):
     stats = dict(serial=serial, exitos=0, bloqueos=0, errores=0, scrolls=0, likes=0, comentarios=0, costo=0.0)
     try:
@@ -262,9 +292,14 @@ def procesar_placa(puerto, serial, videos_por_placa):
                 if random.random() >= probability:
                     continue
                 state = require_feed(puerto, serial, 'before_'+action)
-                record(AUDIT, serial, action, 'attempt_started_unconfirmed', state['target'], RUN_ID)
-                function(puerto, serial)
-                record(AUDIT, serial, action, 'input_finished_unconfirmed', state['target'], RUN_ID)
+                comment_text = random.choice(COMENTARIOS) if action == 'comment' else None
+                with track_interaction(puerto, serial, action, state, comment_text):
+                    record(AUDIT, serial, action, 'attempt_started_unconfirmed', state['target'], RUN_ID)
+                    if action == 'comment':
+                        function(puerto, serial, texto=comment_text)
+                    else:
+                        function(puerto, serial)
+                    record(AUDIT, serial, action, 'input_finished_unconfirmed', state['target'], RUN_ID)
                 stats[metric] += 1
                 require_feed(puerto, serial, 'after_'+action)
             hacer_scroll(puerto, serial)

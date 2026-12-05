@@ -1,4 +1,169 @@
 const $ = id => document.getElementById(id);
+$('panel-help')?.addEventListener('click', () => $('help-dialog').showModal());
+document.querySelector('.skip-link')?.addEventListener('click', event => {
+    event.preventDefault();
+    $('contenido').focus();
+});
+// Step audit is isolated from existing telemetry and interaction history.
+(() => {
+    let generation = 0;
+    let loading = false;
+    let rendered = '';
+    const evidenceLabels = {comando: 'Comando ADB', contexto_modelo: 'Lectura del modelo',
+        sin_confirmar: 'Sin confirmar', simulada: 'Simulada'};
+    const actionLabels = {apertura: 'Apertura', busqueda: 'Búsqueda', captura: 'Captura',
+        vision: 'Visión', scroll: 'Scroll', like: 'Like', retweet: 'Retweet',
+        comentario: 'Comentario', espera: 'Espera', ciclo: 'Ciclo'};
+    const traceDate = new Intl.DateTimeFormat('es-GT', {
+        timeZone: 'America/Guatemala', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+    });
+    function cell(row, label, value, className = '') {
+        const element = row.insertCell();
+        element.dataset.label = label;
+        if (className) {
+            const badge = document.createElement('span');
+            badge.className = className;
+            badge.textContent = value;
+            element.append(badge);
+        } else if (value != null) {
+            element.textContent = value;
+        }
+        return element;
+    }
+    async function refreshTraces(manual = false) {
+        if (!$('trazas') || location.hash !== '#trazas' || (loading && !manual)) return;
+        loading = true;
+        const current = ++generation;
+        const filters = new URLSearchParams();
+        if ($('trace-app').value) filters.set('app', $('trace-app').value);
+        if ($('trace-errors').checked) filters.set('solo_errores', 'true');
+        if ($('trace-source').value) filters.set('simulado', $('trace-source').value);
+        try {
+            const data = await api('/api/trazas?' + filters);
+            if (current !== generation) return;
+            $('trace-error').textContent = '';
+            const stamp = JSON.stringify(data);
+            if (stamp === rendered && !manual) return;
+            rendered = stamp;
+            const events = data.trazas;
+            const open = new Set([...$('trace-rows').querySelectorAll('details[open]')].map(item => item.dataset.event));
+            $('trace-count').textContent = events.length;
+            $('trace-success').textContent = events.filter(event => event.resultado === 'exito').length;
+            $('trace-failures').textContent = events.filter(event => event.resultado === 'fallo').length;
+            $('trace-simulated').textContent = events.filter(event => event.simulado).length;
+            $('trace-empty').hidden = events.length > 0;
+            $('trace-rows').replaceChildren(...events.map(event => {
+                const row = document.createElement('tr');
+                row.dataset.resultado = event.resultado;
+                const moment = new Date(event.timestamp);
+                cell(row, 'Fecha y hora', Number.isNaN(moment.valueOf()) ? '—' : traceDate.format(moment));
+                cell(row, 'Placa', event.serial);
+                cell(row, 'App', event.app === 'tiktok' ? 'TikTok' : 'X', 'data-tag');
+                cell(row, 'Acción', actionLabels[event.accion] || event.accion);
+                cell(row, 'Resultado', event.resultado === 'fallo' ? 'Fallo' : 'Completado', 'data-tag result-tag');
+                cell(row, 'Evidencia', event.simulado ? 'Simulada' : (evidenceLabels[event.evidencia] || event.evidencia));
+                const detail = cell(row, 'Detalle', event.detalle === 'SYNTHETIC_FIXTURE' ? 'Evento de prueba' : event.detalle, 'trace-code');
+                detail.title = event.detalle || '';
+                cell(row, 'Duración', Number.isFinite(event.tiempo_ms) ? event.tiempo_ms + ' ms' : '—');
+                const vision = cell(row, 'Visión');
+                if (event.vision_raw || event.vision_invalida) {
+                    const details = document.createElement('details');
+                    details.dataset.event = event.event_id;
+                    details.open = open.has(details.dataset.event);
+                    const summary = document.createElement('summary'); summary.textContent = 'Ver contexto';
+                    const body = document.createElement('pre');
+                    body.textContent = JSON.stringify({respuesta: event.vision_raw || 'Esquema rechazado; texto omitido',
+                        sha256: event.vision_sha256, run_id: event.run_id}, null, 2);
+                    details.append(summary, body);
+                    vision.append(details);
+                } else {
+                    vision.textContent = '—';
+                }
+                return row;
+            }));
+            $('trace-status').textContent = 'Hasta 100 eventos recientes · Actualización automática' +
+                (data.invalidas ? ' · Líneas inválidas: ' + data.invalidas : '');
+        } catch (error) {
+            if (current === generation) $('trace-error').textContent = error.message;
+        } finally {
+            if (current === generation) loading = false;
+        }
+    }
+    for (const id of ['trace-app', 'trace-errors', 'trace-source']) {
+        if ($(id)) $(id).addEventListener('change', () => refreshTraces(true));
+    }
+    if ($('trace-refresh')) $('trace-refresh').addEventListener('click', () => refreshTraces(true));
+    window.addEventListener('hashchange', () => refreshTraces());
+    window.addEventListener('DOMContentLoaded', () => refreshTraces());
+    setInterval(refreshTraces, 5000);
+    for (const [prefix, app] of [['tt', 'tiktok'], ['x', 'x']]) {
+        if (!$(prefix + '-consumo-qa')) continue;
+        $(prefix + '-consumo-qa').addEventListener('click', async () => {
+            const button = $(prefix + '-consumo-qa');
+            button.disabled = true;
+            try {
+                const response = await fetch('/api/actions/consumo-qa', {method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({app, palabra_clave: $(prefix + '-palabra-clave').value.trim()})});
+                const result = await response.json();
+                if (!response.ok) throw Error('Usa una palabra clave ASCII de 1 a 80 caracteres.');
+                $(prefix + '-consumo-status').textContent = 'Ensayo simulado registrado: ' + result.eventos + ' pasos. Consulta Trazas.';
+            } catch (error) { $(prefix + '-consumo-status').textContent = error.message; }
+            finally { button.disabled = false; }
+        });
+    }
+    if ($('x-modo')) $('x-modo').addEventListener('change', () => {
+        $('x-campana-qa').hidden = $('x-modo').value !== 'campana';
+    });
+})();
+let xPending = false;
+async function refreshX() {
+    if (!$('operador-x') || location.hash !== '#operador-x') return;
+    try {
+        const data = await api('/api/telemetria_x');
+        $('x-status').textContent = 'X: ' + data.execution_status;
+        $('x-iniciar').disabled = xPending || data.execution_status === 'running';
+        $('x-resumen').textContent = Object.entries(data.resumen).map(([key, value]) => key + ': ' + value).join(' · ');
+        $('x-rows').replaceChildren(...data.placas.map(plate => {
+            const row = document.createElement('tr');
+            for (const value of [plate.serial, plate.estado, plate.simulado ? 'SIMULACIÓN' : 'Intentos reales', plate.scrolls, plate.likes, plate.retweets, plate.comentarios]) {
+                const cell = document.createElement('td');
+                cell.textContent = value;
+                row.appendChild(cell);
+            }
+            return row;
+        }));
+        $('x-error').textContent = '';
+    } catch (error) { $('x-error').textContent = error.message; }
+}
+if ($('x-form')) {
+    $('x-form').addEventListener('submit', async event => {
+        event.preventDefault();
+        if (xPending) return;
+        xPending = true;
+        $('x-iniciar').disabled = true;
+        try {
+            const body = {modo: $('x-modo').value, limite: Number($('x-limite').value),
+                tweets: Number($('x-tweets').value), simulado: $('x-simulado').checked,
+                acciones: ['like', 'retweet', 'comentar'].filter(key => $('x-' + key).checked),
+                comentario: $('x-comentario').value, coordenadas_calibradas: $('x-calibrado').checked};
+            if ($('x-serial').value.trim()) body.serial_especifico = $('x-serial').value.trim();
+            const response = await fetch('/api/actions/x/lanzar', {method: 'POST',
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+            const result = await response.json();
+            if (!response.ok) throw Error(typeof result.detail === 'string' ? result.detail : 'Revisa los campos de X.');
+            $('x-status').textContent = body.simulado ? 'X: simulación iniciada' : 'X: ejecución real iniciada';
+            $('x-error').textContent = '';
+        } catch (error) { $('x-error').textContent = error.message; }
+        finally { xPending = false; $('x-iniciar').disabled = false; }
+        await refreshX();
+    });
+    window.addEventListener('hashchange', refreshX);
+    setInterval(refreshX, 5000);
+    window.addEventListener('DOMContentLoaded', refreshX);
+}
+
 const labels = {
     idle: 'Listo', running: 'En curso', completed: 'Completado',
     cancelled: 'Cancelado', failed: 'Con fallo', unchecked: 'Sin comprobar',
@@ -114,18 +279,34 @@ for (const action of ['verify', 'stop']) {
 
 const steps = [...document.querySelectorAll('.step')];
 const navigation = [...document.querySelectorAll('.steps a')];
+function toggleNavigation(open) {
+    $('nav-toggle')?.setAttribute('aria-expanded', String(open));
+    if ($('workspace-nav')) $('workspace-nav').dataset.open = String(open);
+}
+$('nav-toggle')?.addEventListener('click', () => toggleNavigation($('nav-toggle').getAttribute('aria-expanded') !== 'true'));
+for (const link of navigation) {
+    link.addEventListener('click', () => toggleNavigation(false));
+}
 function showStep() {
     const requested = location.hash.slice(1);
     const active = steps.some(step => step.id === requested) ? requested : 'resumen';
     for (const step of steps) step.hidden = step.id !== active;
     for (const link of navigation) {
-        if (link.hash === '#' + active) link.setAttribute('aria-current', 'step');
-        else link.removeAttribute('aria-current');
+        if (link.hash === '#' + active) {
+            link.setAttribute('aria-current', 'step');
+            const group = link.closest('.advanced-menu');
+            if (group) group.open = true;
+        } else {
+            link.removeAttribute('aria-current');
+        }
     }
     if (active === 'auditoria') refresh();
-    if (active === 'interacciones' && $('interaction-details')) $('interaction-details').open = true;
 }
-window.addEventListener('hashchange', showStep);
+window.addEventListener('hashchange', () => {
+    showStep();
+    toggleNavigation(false);
+    window.scrollTo(0, 0);
+});
 showStep();
 setInterval(refresh, 3000);
 

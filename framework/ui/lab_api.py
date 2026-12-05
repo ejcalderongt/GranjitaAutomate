@@ -2,6 +2,7 @@
 import asyncio
 from collections import deque
 from contextlib import asynccontextmanager, closing
+from datetime import date, datetime
 from ipaddress import ip_address
 import json
 import logging
@@ -15,17 +16,23 @@ from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, Field, StrictBool
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from typing import Literal
+from pydantic import AliasChoices, BaseModel, Field, StrictBool
 from core.device_map import _derive_ref
 from config.farm_policy import FarmPolicy
 from config.farm_preflight import load_synthetic_fixture, run_farm_preflight, write_evidence
 from core.device_aliases import ALIAS_DB, read_aliases
 from core.panda_lab_status import read_dashboard
 from scripts.auditoria_integrada import proxy_status, telemetry_status
+from core.step_traces import recent as recent_traces, trace_dir
+from scripts.consumo_qa import buscar_y_consumir
+from core.interaction_capture import LOGS as RUTA_AUDITORIA, csv_rows, read_evidence
+from core.operator_audit import ZONE
 
 LOGGER = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
+RUTA_TRAZAS = trace_dir()
 SAFE_NAME = re.compile(r'farm_preflight_[A-Za-z0-9_-]{1,100}\.json')
 
 # ==========================================
@@ -34,6 +41,22 @@ SAFE_NAME = re.compile(r'farm_preflight_[A-Za-z0-9_-]{1,100}\.json')
 RUTA_SCRIPT_CALENTADOR = str(Path(__file__).resolve().parents[1] / "scripts/operator_worker.py")
 RUTA_SCRIPT_REINICIO = r"C:\dev\Framwork\framework\scripts\reiniciar_panel.ps1"
 RUTA_TELEMETRIA = Path(r"C:\Users\labor\OneDrive\Documents\data\estado_placas.json")
+
+RUTA_SCRIPT_X = Path(r"C:\Users\labor\OneDrive\Documents\calentador_x.py")
+RUTA_TELEMETRIA_X = Path(r"C:\Users\labor\OneDrive\Documents\data\estado_placas_x.json")
+RUTA_LOGS_X = Path(r"C:\Users\labor\OneDrive\Documents\logs\x")
+
+
+class LanzarXRequest(BaseModel):
+    modo: Literal['tanda', 'dirigida', 'campana'] = 'tanda'
+    limite: int = Field(default=2, ge=1, le=32, strict=True)
+    tweets: int = Field(default=1, ge=1, le=100, strict=True)
+    serial_especifico: str | None = Field(default=None, pattern=r'^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$',
+                                          validation_alias=AliasChoices('serial_especifico', 'serial'))
+    simulado: StrictBool = True
+    acciones: list[Literal['like', 'retweet', 'comentar']] = Field(default_factory=list, max_length=3)
+    comentario: str = Field(default='', max_length=200)
+    coordenadas_calibradas: StrictBool = False
 
 class LanzarRequest(BaseModel):
     videos: int = Field(default=1, ge=1, le=100, strict=True)
@@ -44,6 +67,13 @@ class LanzarRequest(BaseModel):
 
 class DeviceVpnRequest(BaseModel):
     configured: StrictBool | None
+
+
+class ConsumoQARequest(BaseModel):
+    model_config = {'extra': 'forbid'}
+    app: Literal['tiktok', 'x']
+    palabra_clave: str = Field(min_length=1, max_length=80, pattern=r'^[A-Za-z0-9][A-Za-z0-9 .,!?-]*$')
+    ciclos: int = Field(default=2, ge=1, le=10, strict=True)
 
 
 def read_device_vpn(path):
@@ -114,6 +144,7 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     task = None
     health_wake = asyncio.Event()
     process = None
+    process_x = None
     launch_token = str(uuid4())
     console_lines = deque(maxlen=100)
     console_lock = Lock()
@@ -460,6 +491,45 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
         except Exception as e:
             return JSONResponse(status_code=500, content={"status": "error", "mensaje": str(e)})
 
+    @app.get('/api/interacciones')
+    @app.get('/api/interactions')
+    async def interaction_history(since: str, until: str, action: str = '', serial: str = '',
+                                  q: str = '', outcome: str = '', context: str = '', cursor: str = '',
+                                  limit: int = 50, app: str = '', simulado: bool | None = None):
+        from core.interaction_history import listing
+        try:
+            if len(cursor) > 512:
+                raise ValueError('Cursor invalido')
+            return await asyncio.to_thread(listing, root / 'data/operator_audit.sqlite', since, until,
+                                           action=action, serial=serial, q=q, outcome=outcome, app=app,
+                                           context=context, cursor=cursor, limit=limit, simulated=simulado)
+        except ValueError:
+            raise HTTPException(400, 'Filtros invalidos; usa fechas de hasta 366 dias y paginas de 1 a 100')
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, 'Historial de interacciones no disponible')
+
+    @app.get('/api/interacciones/captura/{identifier}/{phase}')
+    async def interaction_screenshot(identifier: str, phase: Literal['before', 'after']):
+        try:
+            content = await asyncio.to_thread(read_evidence, root / 'data/operator_audit.sqlite',
+                                              RUTA_AUDITORIA, identifier, phase)
+        except (OSError, ValueError, sqlite3.Error):
+            content = None
+        if content is None:
+            raise HTTPException(404, 'Captura no disponible')
+        return Response(content, media_type='image/png')
+
+    @app.get('/api/interacciones/exportar')
+    async def export_interactions(request: Request, dia: date | None = None, simulado: bool | None = None):
+        selected = dia or datetime.now(ZONE).date()
+        if selected == date.max:
+            raise HTTPException(400, 'Fecha fuera de rango')
+        day = selected.isoformat()
+        label = '_simuladas' if simulado is True else '_reales' if simulado is False else ''
+        rows = csv_rows(root / 'data/operator_audit.sqlite', day, str(request.base_url).rstrip('/'), simulated=simulado)
+        return StreamingResponse(rows, media_type='text/csv',
+                                 headers={'Content-Disposition': f'attachment; filename="interacciones_{day}{label}.csv"'})
+
     @app.get('/api/operator-history')
     async def operator_history(since: str, until: str):
         from core.operator_audit import history, legacy_history
@@ -474,6 +544,84 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
             raise HTTPException(400, 'Fechas invalidas; usa un rango de hasta 366 dias')
         except (OSError, sqlite3.Error):
             raise HTTPException(503, 'Historial no disponible')
+
+    @app.post('/api/actions/x/lanzar')
+    async def lanzar_x(req: LanzarXRequest):
+        nonlocal process_x
+        if process_x is not None and process_x.poll() is None:
+            raise HTTPException(409, 'Ya hay una ejecución X activa.')
+        if req.modo == 'dirigida' and not req.serial_especifico:
+            raise HTTPException(422, 'Indica el serial de la prueba dirigida.')
+        if not req.simulado and req.acciones and not req.coordenadas_calibradas:
+            raise HTTPException(422, 'Calibra las coordenadas de X antes de publicar.')
+        if 'comentar' in req.acciones and not re.fullmatch(r'[A-Za-z0-9 .,!?]{1,200}', req.comentario):
+            raise HTTPException(422, 'Comentario ASCII simple requerido.')
+        options = ['--modo', req.modo, '--limite', str(req.limite), '--tweets', str(req.tweets),
+                   '--telemetria', str(RUTA_TELEMETRIA_X), '--logs', str(RUTA_LOGS_X),
+                   '--trazas', str(RUTA_TRAZAS)]
+        if req.serial_especifico:
+            options += ['--serial', req.serial_especifico]
+        if not req.simulado:
+            options += ['--real']
+        if req.coordenadas_calibradas:
+            options += ['--coordenadas-calibradas']
+        if req.acciones:
+            options += ['--acciones', *req.acciones]
+        if req.comentario:
+            options += ['--comentario', req.comentario]
+        try:
+            if not RUTA_SCRIPT_X.is_file():
+                raise OSError('X script missing')
+            RUTA_LOGS_X.mkdir(parents=True, exist_ok=True)
+            with (RUTA_LOGS_X / 'proceso_x.log').open('a', encoding='utf-8') as output:
+                process_x = subprocess.Popen([sys.executable, '-u', str(RUTA_SCRIPT_X), *options],
+                    cwd=str(RUTA_SCRIPT_X.parent), stdin=subprocess.DEVNULL,
+                    stdout=output, stderr=subprocess.STDOUT,
+                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except OSError:
+            raise HTTPException(503, 'No se pudo iniciar X; revisa instalación y permisos.') from None
+        return {'status': 'running', 'simulado': req.simulado}
+
+    @app.get('/api/telemetria_x')
+    async def telemetria_x():
+        code = process_x.poll() if process_x is not None else None
+        execution = ('idle' if process_x is None else 'running' if code is None
+                     else 'completed' if code == 0 else 'error')
+        try:
+            data = await asyncio.to_thread(RUTA_TELEMETRIA_X.read_text, encoding='utf-8-sig')
+            data = json.loads(data)
+            if not isinstance(data, dict):
+                raise ValueError()
+        except FileNotFoundError:
+            data = {}
+        except (OSError, ValueError):
+            raise HTTPException(503, 'No se pudo leer la telemetría X.') from None
+        placas = []
+        for serial, row in sorted(data.items()):
+            if not isinstance(row, dict):
+                continue
+            counts = {key: value if type(value) is int and value >= 0 else 0
+                      for key in ('scrolls', 'likes', 'retweets', 'comentarios')
+                      for value in [row.get(key)]}
+            placas.append({'serial': serial, 'estado': row.get('estado', 'DESCONOCIDO'),
+                           'simulado': row.get('simulado') is True, **counts})
+        return {'status': 'ok' if placas else 'vacio', 'execution_status': execution,
+                'placas': placas, 'resumen': {key: sum(row[key] for row in placas)
+                for key in ('scrolls', 'likes', 'retweets', 'comentarios')}}
+
+    @app.get('/api/trazas')
+    async def trazas(app: Literal['tiktok', 'x'] | None = None,
+                     solo_errores: bool = False, simulado: bool | None = None):
+        try:
+            return await asyncio.to_thread(recent_traces, RUTA_TRAZAS, app=app,
+                                           solo_errores=solo_errores, simulado=simulado)
+        except OSError:
+            raise HTTPException(503, 'No se pudieron leer las trazas.') from None
+
+    @app.post('/api/actions/consumo-qa')
+    async def consumo_qa(req: ConsumoQARequest):
+        return await asyncio.to_thread(buscar_y_consumir, 'SIM', 'SIM-QA',
+            req.palabra_clave, app=req.app, ciclos=req.ciclos, folder=RUTA_TRAZAS)
 
     @app.get('/api/telemetria')
     async def get_telemetria(since: str | None = None, until: str | None = None):
@@ -557,7 +705,7 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
 
     @app.get('/static/{name}')
     async def static(name: str):
-        if name not in ('app.js', 'style.css'):
+        if name not in ('app.js', 'interactions.js', 'style.css'):
             raise HTTPException(404)
         return FileResponse(Path(__file__).parent / 'lab_static' / name)
 

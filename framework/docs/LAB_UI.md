@@ -166,3 +166,29 @@ read-only Super Proxy observer should publish sanitized identity and timestamp.
 Future explicit target mode: allow a bounded per-creator session with separate
 configuration, budget and audit. It remains disabled; current mode stops when
 the For You feed cannot be proven.
+
+## Publication and comment ledger - 2026-12-02
+The Interacciones tab now exposes the local attempt ledger. See
+[INTERACTION_LEDGER.md](INTERACTION_LEDGER.md) for filters, states, storage,
+legacy limitations and reproducible synthetic UI verification.
+
+
+
+## Step traces - 2026-12-05
+The Trazas tab provides live bounded JSONL audit with app/error/source filters.
+The thematic keyword controls run explicitly simulated read-only QA only.
+See [TRAZAS_OPERADOR.md](TRAZAS_OPERADOR.md) for evidence semantics, structured
+Vision validation, private storage and synthetic test instructions.
+
+
+## Auditoria con capturas
+
+La pestana Auditoria filtra intentos de TikTok y X, abre sus capturas locales y exporta el CSV del dia. Ver [Auditoria con capturas](AUDITORIA_CAPTURAS.md).
+
+## Rediseno del panel web
+
+La navegacion lateral agrupa las vistas del laboratorio, operacion y
+seguimiento. En pantallas pequenas se abre con Menu. Telemetria tiene su
+propia vista. Trazas muestra contadores para el conjunto filtrado y se
+presenta como fichas en movil. Herramientas incluye Auditoria real para el
+historial y exportacion. Ayuda esta disponible en la barra superior.
