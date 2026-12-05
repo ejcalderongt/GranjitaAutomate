@@ -205,3 +205,28 @@ La grafica agrega intentos desde el libro de interacciones, con periodos de
 publicacion. La simulacion queda fuera de los totales. Los scrolls se cuentan
 desde el archivo de trazas del dia si se puede leer completo. El bloque
 desplegable inferior muestra la corrida historica por separado.
+
+## Diagnostico y observacion de red
+
+Desde cada operador, Diagnostico de red lleva a Red y proxies. Comprobar
+conexion consulta el ultimo inventario del monitor. El panel distingue
+HTTPS, solo ping, sin internet, sin ADB y sin comprobar. Tras 150 segundos
+sin una lectura valida, los contadores quedan sin determinar. La validacion
+de configuracion del servidor y la salida por proxy de Android son datos
+distintos. Para revisar el proxy, confirma los parametros con tu proveedor
+en la configuracion privada existente y verifica la salida en el dispositivo.
+
+Iniciar observacion consulta el monitor cada 10 segundos durante un maximo
+de 15 minutos. Cada lectura nueva se cuenta una vez. Solo se registra una
+perdida o recuperacion al observar una transicion entre una prueba positiva
+y un fallo explicito en la misma placa. Mantener abierta la pestana. El
+historial de esa observacion queda visible al detenerla, hasta recargar o
+iniciar otra. La observacion usa el monitor existente y no abre apps,
+envia comandos ADB, cambia proxies ni verifica reproducciones de video.
+
+La prueba reproducible usa fixtures y reloj simulado:
+
+```powershell
+./.venv/Scripts/python.exe scripts/run_tests.py -p test_network_observation.py -q
+./.venv/Scripts/python.exe scripts/verify_audit_ui.py
+```

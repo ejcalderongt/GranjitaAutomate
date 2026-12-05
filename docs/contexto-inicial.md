@@ -203,3 +203,8 @@ El panel local activo tiene navegacion lateral y menu adaptable. Telemetria, Tra
 ## 2026-12-05 - Resumen operativo
 
 El panel activo presenta salud del inventario, intentos y scrolls observados por red y tendencia diaria desde registros locales. Ver framework/docs/LAB_UI.md.
+
+
+## 2026-12-05 - Diagnostico previo de red
+
+Red y proxies permite consultar la ultima lectura del monitor y observar cambios de conectividad desde la pestana. La evidencia de HTTPS desde Android no acredita la salida del proxy. Ver framework/docs/LAB_UI.md.

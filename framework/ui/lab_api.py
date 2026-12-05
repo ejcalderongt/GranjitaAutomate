@@ -24,7 +24,7 @@ from config.farm_policy import FarmPolicy
 from config.farm_preflight import load_synthetic_fixture, run_farm_preflight, write_evidence
 from core.device_aliases import ALIAS_DB, read_aliases
 from core.panda_lab_status import read_dashboard
-from scripts.auditoria_integrada import proxy_status, telemetry_status
+from scripts.auditoria_integrada import network_readiness, proxy_status, telemetry_status
 from core.step_traces import recent as recent_traces, scroll_counts_for_day, trace_dir
 from scripts.consumo_qa import buscar_y_consumir
 from core.interaction_capture import LOGS as RUTA_AUDITORIA, csv_rows, read_evidence
@@ -295,6 +295,11 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     @app.get('/api/device-health')
     async def health():
         return device_health.snapshot() if device_health else {'devices': [], 'limit': 5}
+
+    @app.get('/api/red/diagnostico')
+    async def network_diagnosis():
+        proxy = await asyncio.to_thread(proxy_status)
+        return network_readiness(await health(), proxy)
 
     def device_panda_metadata(snapshot):
         salt = os.environ.get("PANDA_DEVICE_SALT")

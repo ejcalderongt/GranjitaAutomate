@@ -200,6 +200,133 @@ async function api(path, method = 'GET') {
 }
 
 (() => {
+    if (!$('network-diagnosis')) return;
+    const states = {
+        https: 'HTTPS comprobado',
+        ping: 'Solo ping comprobado',
+        no_internet: 'Sin internet',
+        no_adb: 'Sin ADB',
+        unverified: 'Sin comprobar'
+    };
+    const healthy = state => state === 'https' || state === 'ping';
+    const failed = state => state === 'no_adb' || state === 'no_internet';
+    const duration = 900_000;
+    let observation = null;
+    let timer = null;
+    let pending = false;
+
+    function renderDiagnosis(data) {
+        const recent = data.inventory === 'vigente';
+        $('diagnosis-status').textContent = recent
+            ? 'Inventario del monitor: ' + date(data.checked_at)
+            : 'Inventario reciente no disponible.';
+        $('diagnosis-proxy').textContent = (data.proxy_configuration === 'valida'
+            ? 'Configuraci\u00f3n local del proxy v\u00e1lida.'
+            : 'Configuraci\u00f3n local del proxy sin validar.') + ' Salida por proxy de Android: sin acreditar.';
+        for (const key of Object.keys(states)) {
+            $('diagnosis-' + key).textContent = recent ? data.counts[key] : '\u2014';
+        }
+        $('diagnosis-rows').replaceChildren(...data.plates.map(plate => {
+            const row = document.createElement('tr');
+            row.insertCell().textContent = plate.label;
+            row.insertCell().textContent = states[plate.state];
+            return row;
+        }));
+    }
+
+    function addSample(session, data) {
+        const stamp = Date.parse(data.checked_at);
+        if (data.inventory !== 'vigente' || !Number.isFinite(stamp) || stamp <= session.lastStamp) return;
+        const current = new Map(data.plates.map(plate => [plate.id, plate.state]));
+        const changes = [];
+        for (const plate of data.plates) {
+            const previous = session.states.get(plate.id);
+            if (healthy(previous) && failed(plate.state)) {
+                session.losses += 1;
+                changes.push([plate.label, 'P\u00e9rdida: ' + states[plate.state]]);
+            } else if (failed(previous) && healthy(plate.state)) {
+                session.recoveries += 1;
+                changes.push([plate.label, 'Recuperaci\u00f3n: ' + states[plate.state]]);
+            }
+        }
+        session.states = current;
+        session.lastStamp = stamp;
+        session.samples += 1;
+        $('observation-samples').textContent = session.samples;
+        $('observation-losses').textContent = session.losses;
+        $('observation-recoveries').textContent = session.recoveries;
+        const rows = $('observation-rows');
+        for (const [plate, message] of changes) {
+            const row = rows.insertRow(0);
+            for (const value of [date(data.checked_at), plate, message]) row.insertCell().textContent = value;
+        }
+        while (rows.rows.length > 40) rows.deleteRow(-1);
+        $('observation-table').hidden = rows.rows.length === 0;
+        $('observation-empty').hidden = rows.rows.length > 0;
+    }
+
+    async function readDiagnosis() {
+        if (pending) return;
+        pending = true;
+        $('diagnosis-check').disabled = true;
+        try {
+            const data = await api('/api/red/diagnostico');
+            $('diagnosis-error').textContent = '';
+            renderDiagnosis(data);
+            if (observation && performance.now() < observation.deadline) addSample(observation, data);
+        } catch {
+            $('diagnosis-error').textContent = 'Lectura no disponible. Los datos anteriores pueden estar desactualizados.';
+        } finally {
+            pending = false;
+            $('diagnosis-check').disabled = false;
+        }
+    }
+
+    function stopObservation(complete) {
+        const samples = observation?.samples || 0;
+        observation = null;
+        clearInterval(timer);
+        $('observation-start').disabled = false;
+        $('observation-stop').disabled = true;
+        $('observation-status').textContent = (complete ? 'Observaci\u00f3n completada.' : 'Observaci\u00f3n detenida.') +
+            (samples < 2 ? ' Lecturas insuficientes para comparar la conectividad.' : '');
+    }
+
+    function tick() {
+        const now = performance.now();
+        const left = Math.max(0, Math.ceil((observation.deadline - now) / 1000));
+        $('observation-progress').value = 900 - left;
+        $('observation-time').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+        if (!left) {
+            stopObservation(true);
+        } else if (now >= observation.nextRead) {
+            observation.nextRead = now + 10_000;
+            readDiagnosis();
+        }
+    }
+
+    $('diagnosis-check').addEventListener('click', readDiagnosis);
+    $('observation-start').addEventListener('click', () => {
+        observation = {deadline: performance.now() + duration, nextRead: 0, lastStamp: -Infinity,
+            states: new Map(), samples: 0, losses: 0, recoveries: 0};
+        $('observation-results').hidden = false;
+        $('observation-start').disabled = true;
+        $('observation-stop').disabled = false;
+        $('observation-status').textContent = 'Observaci\u00f3n activa. Conserva abierta esta pesta\u00f1a.';
+        $('observation-rows').replaceChildren();
+        $('observation-table').hidden = true;
+        $('observation-empty').hidden = false;
+        for (const id of ['observation-samples', 'observation-losses', 'observation-recoveries']) $(id).textContent = 0;
+        timer = setInterval(tick, 1000);
+        tick();
+    });
+    $('observation-stop').addEventListener('click', () => stopObservation(false));
+    const enter = () => { if (location.hash === '#red') readDiagnosis(); };
+    window.addEventListener('DOMContentLoaded', enter);
+    window.addEventListener('hashchange', enter);
+})();
+
+(() => {
     if (!$('farm-period')) return;
     const platforms = ['tiktok', 'x'];
     const fields = ['total', 'likes', 'comments', 'retweets', 'devices', 'failed'];

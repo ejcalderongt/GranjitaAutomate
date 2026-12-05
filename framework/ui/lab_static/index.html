@@ -141,8 +141,44 @@
 
   <div id="red" class="step" hidden>
     <div class="operator-hero"><div><h1>Red y proxies</h1><p>Comprueba la conectividad de las placas y revisa la evidencia de salida.</p></div></div>
-    <section class="panel">
-      <h2>Estado de la red</h2>
+    <section id="network-diagnosis" class="panel" aria-labelledby="diagnosis-title">
+      <div class="panel-heading">
+        <div><h2 id="diagnosis-title">Diagn&oacute;stico antes de una tanda</h2><p id="diagnosis-status" role="status">Esperando lectura del inventario.</p></div>
+        <button class="secondary" id="diagnosis-check" type="button">Comprobar conexi&oacute;n</button>
+      </div>
+      <p id="diagnosis-proxy"></p>
+      <p id="diagnosis-error" role="alert"></p>
+      <dl class="network-metrics" aria-label="Resultado por tipo de prueba">
+        <div><dt>HTTPS comprobado</dt><dd id="diagnosis-https">&mdash;</dd></div>
+        <div><dt>Solo ping</dt><dd id="diagnosis-ping">&mdash;</dd></div>
+        <div><dt>Sin internet</dt><dd id="diagnosis-no_internet">&mdash;</dd></div>
+        <div><dt>Sin ADB</dt><dd id="diagnosis-no_adb">&mdash;</dd></div>
+        <div><dt>Sin comprobar</dt><dd id="diagnosis-unverified">&mdash;</dd></div>
+      </dl>
+      <details><summary>Ver resultado por placa</summary>
+        <div class="table-wrap"><table><thead><tr><th>Placa</th><th>Resultado</th></tr></thead><tbody id="diagnosis-rows"></tbody></table></div>
+      </details>
+    </section>
+    <section class="panel" aria-labelledby="observation-title">
+      <div class="panel-heading">
+        <div><h2 id="observation-title">Observaci&oacute;n pasiva de red</h2><p>Durante 15 minutos, registra cambios de conectividad en esta pesta&ntilde;a.</p></div>
+        <div class="hero-actions"><button id="observation-start" type="button">Iniciar observaci&oacute;n</button><button id="observation-stop" class="secondary" type="button" disabled>Detener</button></div>
+      </div>
+      <p id="observation-status" role="status">Sin observaci&oacute;n activa.</p>
+      <div id="observation-results" hidden>
+        <progress id="observation-progress" max="900" value="0" aria-label="Tiempo transcurrido"></progress>
+        <p>Tiempo restante: <span id="observation-time">15:00</span></p>
+        <dl class="network-metrics">
+          <div><dt>Lecturas distintas</dt><dd id="observation-samples">0</dd></div>
+          <div><dt>P&eacute;rdidas detectadas</dt><dd id="observation-losses">0</dd></div>
+          <div><dt>Recuperaciones detectadas</dt><dd id="observation-recoveries">0</dd></div>
+        </dl>
+        <p id="observation-empty">Los cambios de conexi&oacute;n aparecer&aacute;n aqu&iacute;.</p>
+        <div id="observation-table" class="table-wrap" hidden><table><thead><tr><th>Fecha y hora</th><th>Placa</th><th>Cambio observado</th></tr></thead><tbody id="observation-rows"></tbody></table></div>
+      </div>
+    </section>
+    <details class="panel">
+      <summary>Detalles de red y VPN</summary>
       <p id="proxy-audit">Consultando configuración de proxy…</p>
       <p id="network-evidence">Esperando las comprobaciones desde Android.</p>
       <div id="proxy-plates" class="table-wrap"></div><details><summary>Como interpretar la red</summary><dl class="settings">
@@ -151,7 +187,7 @@
         <div><dt>HTTPS y salida de proxy</dt><dd>La salida desde Android se valida por separado. La configuración del servidor no acredita la salida de cada aplicación.</dd></div>
       </dl>
       </details><a class="step-link" href="#dispositivos">Consultar red por placa</a>
-    </section>
+    </details>
   </div>
 
   <div id="configuracion" class="step" hidden>
@@ -188,7 +224,7 @@
   </div>
 
   <div id="operador" class="step" hidden>
-    <div class="operator-hero theme-tiktok"><div><h1>Operador TikTok</h1><p>Selecciona una placa o una tanda y sigue la ejecuci&oacute;n en vivo.</p></div><a href="#interacciones" class="step-link">Consultar auditor&iacute;a &rarr;</a></div>
+    <div class="operator-hero theme-tiktok"><div><h1>Operador TikTok</h1><p>Selecciona una placa o una tanda y sigue la ejecuci&oacute;n en vivo.</p></div><div class="hero-actions"><a href="#red" class="step-link">Diagn&oacute;stico de red</a><a href="#interacciones" class="step-link">Consultar auditor&iacute;a &rarr;</a></div></div>
     <div class="operator-grid">
       <section class="panel operator-panel"><h2>Preparar ejecucion</h2>
         <div class="operator-modes"><label><input type="radio" name="modo" value="tanda" checked><span>Tanda de placas</span></label><label><input type="radio" name="modo" value="dirigida"><span>Una placa</span></label></div>
@@ -243,7 +279,7 @@
     <section id="ix-detail" class="panel" hidden aria-labelledby="ix-detail-title"><div class="operator-heading"><h2 id="ix-detail-title">Detalle del intento</h2><button id="ix-close" class="secondary">Cerrar detalle</button></div><dl id="ix-fields" class="interaction-fields"></dl></section>
   </div>
   <div id="operador-x" class="step" hidden>
-    <div class="operator-hero theme-x"><div><h1>Operador X</h1><p>Configura la ejecuci&oacute;n y revisa el avance por placa.</p></div><a href="#interacciones" class="step-link">Consultar auditor&iacute;a &rarr;</a></div>
+    <div class="operator-hero theme-x"><div><h1>Operador X</h1><p>Configura la ejecuci&oacute;n y revisa el avance por placa.</p></div><div class="hero-actions"><a href="#red" class="step-link">Diagn&oacute;stico de red</a><a href="#interacciones" class="step-link">Consultar auditor&iacute;a &rarr;</a></div></div>
     <div class="operator-grid">
     <section class="panel operator-panel x-controls">
       <h2>Preparar ejecuci&oacute;n</h2>

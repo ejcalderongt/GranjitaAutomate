@@ -111,6 +111,13 @@ main { width: 100%; max-width: 1740px; min-width: 0; margin: 0 auto; padding: cl
 .panel > .table-wrap:not(:first-child) { margin-top: 18px; }
 .panel-heading, .operator-heading, .dialog-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
 .panel-heading p, .operator-heading p { margin: 5px 0 0; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.network-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 115px), 1fr)); gap: 10px; margin: 14px 0; }
+.network-metrics div { background: var(--input); border: 1px solid var(--line); border-radius: 11px; padding: 12px; }
+.network-metrics dt { color: var(--muted); font-size: .88rem; }
+.network-metrics dd { margin: 4px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+#diagnosis-proxy, #observation-status, #observation-progress { margin-top: 14px; }
+#diagnosis-error { color: var(--danger); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 14px; margin: 0 0 22px; }
 .cards article { min-width: 0; padding: 18px 20px; }
 .cards span { font-size: .9rem; font-weight: 650; color: var(--muted); }

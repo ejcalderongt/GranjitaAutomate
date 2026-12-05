@@ -38,6 +38,42 @@ def proxy_status():
             'android_egress': 'no_acreditada'}
 
 
+def network_readiness(snapshot, proxy, *, now=None):
+    """Interpret a monitor snapshot without waking or retrying devices."""
+    checked = snapshot.get('checked_at')
+    age = None
+    try:
+        stamp = datetime.fromisoformat(checked)
+        age = ((now or datetime.now(timezone.utc)) - stamp).total_seconds()
+    except (TypeError, ValueError):
+        checked = None
+    output = dict(checked_at=checked, inventory='no_vigente', counts=None, plates=[],
+                  proxy_configuration=proxy['configuration'], android_egress='no_acreditada')
+    if snapshot.get('error') or age is None or not 0 <= age <= FRESH_SECONDS:
+        return output
+    counts = dict.fromkeys(('https', 'ping', 'no_internet', 'no_adb', 'unverified'), 0)
+    plates = []
+    for device in snapshot.get('devices', []):
+        connection = device.get('connection')
+        probe = device.get('probe')
+        if connection in ('DESCONECTADA', 'RECONECTANDO'):
+            state = 'no_adb'
+        elif connection != 'CONECTADA':
+            state = 'unverified'
+        elif probe == 'https_ok':
+            state = 'https'
+        elif probe == 'ping_ok':
+            state = 'ping'
+        elif device.get('network') == 'SIN_INTERNET':
+            state = 'no_internet'
+        else:
+            state = 'unverified'
+        counts[state] += 1
+        plates.append({'id': device['id'], 'label': device.get('alias') or device['id'], 'state': state})
+    output.update(inventory='vigente', counts=counts, plates=plates)
+    return output
+
+
 def telemetry_status(path):
     try:
         state = json.loads(path.read_text(encoding='utf-8-sig'))

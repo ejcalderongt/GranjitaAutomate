@@ -241,3 +241,8 @@ Se instalo navegacion adaptable, controles consistentes y estilos compartidos en
 ## 2026-12-05 - Centro de operacion
 
 Resumen activo con inventario reciente, trabajo diario TikTok/X y grafica de 7 o 14 dias. Las simulaciones se excluyen y la corrida historica aparece plegada. Verificacion en Edge y 596 pruebas aprobadas.
+
+
+## 2026-12-05 - Observacion de red
+
+Panel local con diagnostico de solo lectura y observacion de conectividad durante 15 minutos. Prueba con perdida y recuperacion simuladas en Edge, 599 pruebas aprobadas. Los calentadores se conservaron intactos. Evidencia local: framework/runs/network-observation-validation.json.

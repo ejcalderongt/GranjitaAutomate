@@ -13,6 +13,48 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
+def verify_network(page, base):
+    from playwright.sync_api import expect
+
+    page.clock.install()
+    states = [
+        ('2026-12-05T12:00:00+00:00', 'https'),
+        ('2026-12-05T12:00:00+00:00', 'https'),
+        ('2026-12-05T12:01:00+00:00', 'no_internet'),
+        ('2026-12-05T12:02:00+00:00', 'ping'),
+    ]
+    reads = 0
+
+    def snapshot(route):
+        nonlocal reads
+        stamp, state = states[min(reads, len(states) - 1)]
+        reads += 1
+        counts = {name: int(name == state) for name in ('https', 'ping', 'no_internet', 'no_adb', 'unverified')}
+        route.fulfill(json=dict(checked_at=stamp, inventory='vigente', counts=counts,
+                                plates=[dict(id='demo', label='Placa de prueba', state=state)],
+                                proxy_configuration='valida', android_egress='no_acreditada'))
+
+    page.route('**/api/red/diagnostico', snapshot)
+    page.goto(base + '/#red')
+    expect(page.locator('#diagnosis-https')).to_have_text('1')
+    page.locator('#observation-start').click()
+    expect(page.locator('#observation-samples')).to_have_text('1')
+    page.clock.run_for(11_000)
+    expect(page.locator('#observation-losses')).to_have_text('1')
+    page.clock.run_for(11_000)
+    expect(page.locator('#observation-recoveries')).to_have_text('1')
+    expect(page.locator('#observation-samples')).to_have_text('3')
+    page.clock.run_for(11_000)
+    expect(page.locator('#observation-samples')).to_have_text('3')
+    page.screenshot(path=str(ROOT / 'runs/ui-observacion-red.png'), full_page=True)
+    page.clock.fast_forward(901_000)
+    expect(page.locator('#observation-status')).to_contain_text('completada')
+    expect(page.locator('#observation-time')).to_have_text('0:00')
+    page.locator('#observation-start').click()
+    page.locator('#observation-stop').click()
+    expect(page.locator('#observation-status')).to_contain_text('detenida')
+
+
 def verify_shell(page, base):
     from playwright.sync_api import expect
 
@@ -173,11 +215,16 @@ def main():
                     verify_shell(page, base)
                     verify(page, base)
                     assert not errors, errors
+                    network_page = browser.new_page(viewport={'width': 1400, 'height': 960})
+                    network_page.on('pageerror', lambda failure: errors.append(str(failure)))
+                    network_page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base + '/') else route.abort())
+                    verify_network(network_page, base)
+                    assert not errors, errors
                     browser.close()
             finally:
                 server.should_exit = True
                 thread.join(10)
-    print('OK: 10 views, responsive navigation and traces. 3 audit attempts, origin filter, PNG, CSV, help and X payload.')
+    print('OK: 10 views, responsive navigation and traces. Audit PNG/CSV and X payload. Network loss, recovery, deduplication and 15-minute cutoff.')
 
 
 if __name__ == '__main__':

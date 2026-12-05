@@ -150,3 +150,9 @@ See framework/docs/TRAZAS_OPERADOR.md.
 
 - [x] Verificar agregacion, exclusiones y grafica por red en Edge.
 - [ ] Restablecer permiso de escritura del remoto para publicar los commits locales si el push sigue rechazado.
+
+
+## 2026-12-05 - Observacion de red
+
+- [x] Validar diagnostico de solo lectura y sesion de observacion con reloj simulado.
+- [ ] Acreditar la salida via proxy con una prueba independiente autorizada.
