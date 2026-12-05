@@ -230,3 +230,36 @@ La prueba reproducible usa fixtures y reloj simulado:
 ./.venv/Scripts/python.exe scripts/run_tests.py -p test_network_observation.py -q
 ./.venv/Scripts/python.exe scripts/verify_audit_ui.py
 ```
+
+## Limites de ejecucion y placas desconectadas
+
+El panel TikTok conserva `scripts/operator_worker.py` y envia `--serial`
+o `--limite`, seguidos de `--videos`. X conserva `calentador_x.py`.
+Los tres ejecutables usan el control compartido `verificar_limites_diarios`.
+Por defecto el tope es de 20 intentos de like y 5 de comentario por dispositivo
+y red, por dia de Guatemala. `OPERATOR_DAILY_LIKES` y
+`OPERATOR_DAILY_COMMENTS` se configuran en el entorno del proceso.
+
+Se omite la placa al llegar a cualquiera de los topes. La telemetria sirve
+de referencia y el registro de intentos se revisa bajo bloqueo SQLite antes
+de cada nueva entrada. Se cuentan intentos iniciados aunque fallen o queden
+sin confirmar. Las simulaciones no consumen cupo. Un problema de lectura
+detiene la placa afectada. El operador ve `LIMITE_DIARIO` en consola o en
+la telemetria de X, segun corresponda.
+
+El inventario reciente permite rechazar una prueba dirigida si confirma
+que la placa esta desconectada. Al arrancar, cada ejecutable vuelve a enumerar
+`adb devices` y solo usa dispositivos disponibles. El monitor conserva la
+indicacion de desconexion en Dispositivos.
+
+La auditoria y evidencia siguen en `logs/interacciones_auditoria.jsonl` y
+en el historial de `GET /api/interacciones`. No hay un archivo alterno con
+filas duplicadas. Para verificar el ejecutable y los argumentos desde la
+raiz operativa, ejecutar:
+
+```powershell
+./.venv/Scripts/python.exe scripts/run_tests.py -p test_operator_limits.py -q
+```
+
+La prueba captura el comando del backend sin iniciar procesos ni tocar
+dispositivos. Los limites y las omisiones se prueban con datos temporales.

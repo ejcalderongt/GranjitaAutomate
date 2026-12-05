@@ -24,7 +24,7 @@ from config.farm_policy import FarmPolicy
 from config.farm_preflight import load_synthetic_fixture, run_farm_preflight, write_evidence
 from core.device_aliases import ALIAS_DB, read_aliases
 from core.panda_lab_status import read_dashboard
-from scripts.auditoria_integrada import network_readiness, proxy_status, telemetry_status
+from scripts.auditoria_integrada import FRESH_SECONDS, network_readiness, proxy_status, telemetry_status
 from core.step_traces import recent as recent_traces, scroll_counts_for_day, trace_dir
 from scripts.consumo_qa import buscar_y_consumir
 from core.interaction_capture import LOGS as RUTA_AUDITORIA, csv_rows, read_evidence
@@ -399,6 +399,25 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
                 heating.update(status="error", mensaje=f"El calentador terminó con código {code}.")
         return dict(heating)
 
+    def reject_known_disconnected(serial):
+        salt = os.environ.get('PANDA_DEVICE_SALT')
+        if device_health is None or not salt or not serial:
+            return
+        snapshot = device_health.snapshot()
+        if snapshot.get('error'):
+            return
+        try:
+            checked = datetime.fromisoformat(snapshot.get('checked_at'))
+            age = (datetime.now(ZONE) - checked).total_seconds()
+            ref = _derive_ref(serial, salt)
+        except (TypeError, ValueError):
+            return
+        if not 0 <= age <= FRESH_SECONDS:
+            return
+        if any(row.get('id') == ref and row.get('connection') in ('DESCONECTADA', 'RECONECTANDO')
+               for row in snapshot.get('devices', [])):
+            raise HTTPException(409, 'DESCONECTADA: el inventario actual no muestra una conexion ADB para esa placa.')
+
     @app.get('/api/calentamiento')
     async def calentamiento():
         return {**heating_status(), "launch_token": launch_token}
@@ -441,6 +460,7 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
         if req.serial_especifico is not None:
             if req.limite is not None or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", serial):
                 raise HTTPException(422, "Introduce un serial válido para la prueba dirigida.")
+            reject_known_disconnected(serial)
             options = ["--serial", serial]
         elif req.limite is not None:
             options = ["--limite", str(req.limite)]
@@ -583,6 +603,8 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
             raise HTTPException(409, 'Ya hay una ejecución X activa.')
         if req.modo == 'dirigida' and not req.serial_especifico:
             raise HTTPException(422, 'Indica el serial de la prueba dirigida.')
+        if not req.simulado:
+            reject_known_disconnected(req.serial_especifico)
         if not req.simulado and req.acciones and not req.coordenadas_calibradas:
             raise HTTPException(422, 'Calibra las coordenadas de X antes de publicar.')
         if 'comentar' in req.acciones and not re.fullmatch(r'[A-Za-z0-9 .,!?]{1,200}', req.comentario):

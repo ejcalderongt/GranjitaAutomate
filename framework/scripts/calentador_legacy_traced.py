@@ -56,6 +56,7 @@ def preparar_proxy_app(puerto, serial):
 def obtener_placas_conectadas():
     print("Buscando placas en los servidores de Panda...")
     placas = []
+    vistos = set()
     for puerto in PUERTOS_ADB:
         try:
             proceso = ejecutar_adb(puerto, ["devices"], timeout=5)
@@ -63,7 +64,8 @@ def obtener_placas_conectadas():
             for linea in lineas:
                 if not linea.strip(): continue
                 partes = linea.split()
-                if len(partes) >= 2 and partes[1] == 'device':
+                if len(partes) >= 2 and partes[1] == 'device' and partes[0] not in vistos:
+                    vistos.add(partes[0])
                     placas.append({"serial": partes[0], "puerto": puerto})
                     print(f"  [OK] Puerto {puerto} - {partes[0]}")
         except Exception as e:
@@ -204,11 +206,17 @@ def evaluar_con_vision(imagen_bytes: bytes) -> str:
 @step('tiktok', 'ciclo', evidence='sin_confirmar')
 def procesar_placa(puerto, serial, videos_por_placa):
     from core.interaction_capture import audit_attempt
+    from core.operator_limits import DATA, DailyLimitReached, verificar_limites_diarios
     from operator_traces import CONTEXT
     run_id = (CONTEXT.get() or {}).get('run_id')
     stats = {"serial": serial, "exitos": 0, "bloqueos": 0, "errores": 0, "scrolls": 0, "likes": 0, "comentarios": 0, "costo": 0.0}
 
     print(f"\n--- [INICIO] Placa {serial} ({videos_por_placa} videos) ---")
+    daily_telemetry = DATA / 'estado_placas.json'
+    if not verificar_limites_diarios(serial, 'tiktok', telemetry=daily_telemetry):
+        stats['estado'] = 'LIMITE_DIARIO'
+        print(f'[{serial}] LIMITE_DIARIO: placa omitida.', flush=True)
+        return stats
     preparar_proxy_app(puerto, serial)
     abrir_tiktok(puerto, serial)
 
@@ -234,16 +242,24 @@ def procesar_placa(puerto, serial, videos_por_placa):
         dio_like = random.random() < 0.8
         comento = random.random() < 0.5
 
-        if dio_like:
-            with audit_attempt('tiktok', serial, 'like', lambda: capturar_pantalla(puerto, serial), run_id=run_id):
-                hacer_like(puerto, serial)
-            stats["likes"] += 1
-        if comento:
-            texto = random.choice(COMENTARIOS)
-            with audit_attempt('tiktok', serial, 'comment', lambda: capturar_pantalla(puerto, serial),
-                               comment=texto, run_id=run_id):
-                hacer_comentario(puerto, serial, texto)
-            stats["comentarios"] += 1
+        try:
+            if dio_like:
+                with audit_attempt('tiktok', serial, 'like', lambda: capturar_pantalla(puerto, serial), run_id=run_id, limits_telemetry=daily_telemetry):
+                    hacer_like(puerto, serial)
+                stats["likes"] += 1
+            if comento:
+                texto = random.choice(COMENTARIOS)
+                with audit_attempt('tiktok', serial, 'comment', lambda: capturar_pantalla(puerto, serial),
+                                   comment=texto, run_id=run_id, limits_telemetry=daily_telemetry):
+                    hacer_comentario(puerto, serial, texto)
+                stats["comentarios"] += 1
+
+            if not verificar_limites_diarios(serial, 'tiktok', telemetry=daily_telemetry):
+                raise DailyLimitReached('LIMITE_DIARIO')
+        except DailyLimitReached:
+            stats['estado'] = 'LIMITE_DIARIO'
+            print(f'[{serial}] LIMITE_DIARIO: placa detenida.', flush=True)
+            break
 
         try:
             if dio_like and comento: telemetria_local.registrar_evento(serial, "PASS_LIKE_COMMENT_SCROLL", "PASS", True, costo_estimado_usd=COSTO_POR_EVALUACION)
@@ -308,7 +324,9 @@ def ejecutar_tanda(placas: list, videos_por_placa):
 def prueba_dirigida(placas_vivas, serial_predefinido=None, videos_por_placa=5):
     serial_target = serial_predefinido or input("Serial de la placa: ").strip()
     placa = next((p for p in placas_vivas if p["serial"] == serial_target), None)
-    if not placa: return print(f"ERROR: Placa {serial_target} no encontrada.")
+    if not placa:
+        print('DESCONECTADA: placa dirigida no disponible en ADB.', flush=True)
+        raise SystemExit(2)
 
     os.makedirs('logs', exist_ok=True)
     with open(f"logs/prueba_{serial_target.replace(':', '_')}.log", 'w') as log:

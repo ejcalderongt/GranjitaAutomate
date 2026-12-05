@@ -134,9 +134,10 @@ def main(argv=None):
     parser.add_argument('--logs', type=Path, default=DOCUMENTOS / 'logs/x')
     parser.add_argument('--trazas', type=Path)
     args = parser.parse_args(argv)
-    if args.real and args.acciones:
+    if args.real:
         sys.path.append(r'C:\dev\Framwork\framework')
         from core.interaction_capture import audit_attempt
+        from core.operator_limits import DailyLimitReached, verificar_limites_diarios
     if args.modo == 'dirigida' and not args.serial:
         parser.error('Prueba dirigida requiere --serial')
     if args.real and args.acciones and not args.coordenadas_calibradas:
@@ -170,7 +171,9 @@ def main(argv=None):
             devices = [device for device in devices if device[0] == args.serial]
         devices = devices[:args.limite]
         if not devices:
-            raise RuntimeError('Sin placas disponibles')
+            raise RuntimeError('DESCONECTADA: ninguna placa seleccionada disponible en ADB')
+        permits = {serial: verificar_limites_diarios(serial, 'x', telemetry=args.telemetria)
+                   for serial, _ in devices} if args.real else {}
         data = {}
         guardar(args.telemetria, data)
         failed = False
@@ -178,6 +181,12 @@ def main(argv=None):
             row = dict(estado='EN_CURSO', scrolls=0, likes=0, retweets=0, comentarios=0,
                        simulado=not args.real, modo=args.modo, contadores='intentos' if args.real else 'simulados')
             data[serial] = row
+            row['ultimo_evento'] = datetime.now(timezone.utc).isoformat()
+            if args.real and not permits[serial]:
+                row['estado'] = 'LIMITE_DIARIO'
+                trace_record(serial, 'x', 'ciclo', 'fallo', detalle='LIMITE_DIARIO', run_id=run_id)
+                guardar(args.telemetria, data)
+                continue
             guardar(args.telemetria, data)
             try:
                 if args.real:
@@ -206,7 +215,7 @@ def main(argv=None):
                             with audit_attempt('x', serial, audit_action,
                                                lambda: adb(port, serial, 'exec-out', 'screencap', '-p'),
                                                comment=args.comentario if audit_action == 'comment' else None,
-                                               run_id=run_id):
+                                               run_id=run_id, limits_telemetry=args.telemetria):
                                 if action == 'like':
                                     like(port, serial)
                                 elif action == 'retweet':
@@ -216,13 +225,19 @@ def main(argv=None):
                         else:
                             simulated_step(serial, {'comentar': 'comentario'}.get(action, action))
                         row[{'like': 'likes', 'retweet': 'retweets', 'comentar': 'comentarios'}[action]] += 1
+                        if args.real and not verificar_limites_diarios(serial, 'x', telemetry=args.telemetria):
+                            raise DailyLimitReached('LIMITE_DIARIO')
                     guardar(args.telemetria, data)
                 if row['estado'] == 'EN_CURSO':
                     row['estado'] = 'SIMULADO' if not args.real else 'FINALIZADO_INTENTOS'
             except Exception as exc:
-                row['estado'] = 'ERROR'
-                LOGGER.error('placa_error tipo=%s', type(exc).__name__)
-                failed = True
+                if args.real and isinstance(exc, DailyLimitReached):
+                    row['estado'] = 'LIMITE_DIARIO'
+                    trace_record(serial, 'x', 'ciclo', 'fallo', detalle='LIMITE_DIARIO', run_id=run_id)
+                else:
+                    row['estado'] = 'ERROR'
+                    LOGGER.error('placa_error tipo=%s', type(exc).__name__)
+                    failed = True
             row['ultimo_evento'] = datetime.now(timezone.utc).isoformat()
             guardar(args.telemetria, data)
             LOGGER.info('placa_finalizada estado=%s simulado=%s', row['estado'], row['simulado'])

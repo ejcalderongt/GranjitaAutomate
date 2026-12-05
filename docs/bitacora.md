@@ -246,3 +246,8 @@ Resumen activo con inventario reciente, trabajo diario TikTok/X y grafica de 7 o
 ## 2026-12-05 - Observacion de red
 
 Panel local con diagnostico de solo lectura y observacion de conectividad durante 15 minutos. Prueba con perdida y recuperacion simuladas en Edge, 599 pruebas aprobadas. Los calentadores se conservaron intactos. Evidencia local: framework/runs/network-observation-validation.json.
+
+
+## 2026-12-05 - Limites de ejecucion
+
+El worker web y los dos calentadores usan el control compartido de cupos. Se verificaron los argumentos del panel, la exclusion por ADB y la auditoria existente. 605 pruebas aprobadas y corte previo a apertura probado en los tres ejecutables con inventario simulado.

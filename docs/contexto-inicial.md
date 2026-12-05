@@ -208,3 +208,8 @@ El panel activo presenta salud del inventario, intentos y scrolls observados por
 ## 2026-12-05 - Diagnostico previo de red
 
 Red y proxies permite consultar la ultima lectura del monitor y observar cambios de conectividad desde la pestana. La evidencia de HTTPS desde Android no acredita la salida del proxy. Ver framework/docs/LAB_UI.md.
+
+
+## 2026-12-05 - Control de cupos
+
+TikTok web conserva operator_worker.py. TikTok directo y X comparten los limites diarios con el worker. Se conservan los controles de interfaz y la auditoria anterior. Ver framework/docs/LAB_UI.md.

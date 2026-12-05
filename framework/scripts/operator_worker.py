@@ -12,6 +12,7 @@ from core.step_traces import step, inspect_vision, VISION_PROMPT
 from core.operator_audit import record
 from core.interaction_history import context_from_nodes, begin as begin_interaction, finish as finish_interaction
 from core.interaction_capture import audit_attempt
+from core.operator_limits import DATA, DailyLimitReached, verificar_limites_diarios
 import xml.etree.ElementTree as ET
 from uuid import uuid4
 sys.path.insert(0, r"C:\Users\labor\OneDrive\Documents")
@@ -80,6 +81,7 @@ def preparar_proxy_app(puerto, serial):
 def obtener_placas_conectadas():
     print("Buscando placas en los servidores de Panda...")
     placas = []
+    vistos = set()
     for puerto in PUERTOS_ADB:
         try:
             proceso = ejecutar_adb(puerto, ["devices"], timeout=5)
@@ -87,7 +89,8 @@ def obtener_placas_conectadas():
             for linea in lineas:
                 if not linea.strip(): continue
                 partes = linea.split()
-                if len(partes) >= 2 and partes[1] == 'device':
+                if len(partes) >= 2 and partes[1] == 'device' and partes[0] not in vistos:
+                    vistos.add(partes[0])
                     placas.append({"serial": partes[0], "puerto": puerto})
                     print(f"  [OK] Puerto {puerto} - {partes[0]}")
         except Exception as e:
@@ -254,7 +257,8 @@ def track_interaction(puerto, serial, action, state, comment):
     context = state.get('context', {})
     if __name__ == '__main__':
         with audit_attempt('tiktok', serial, action, lambda: capturar_pantalla(puerto, serial),
-                           comment=comment, context=context, run_id=RUN_ID, db_path=AUDIT):
+                           comment=comment, context=context, run_id=RUN_ID, db_path=AUDIT,
+                           limits_telemetry=DATA / 'estado_placas.json'):
             yield
         return
     identifier = begin_interaction(AUDIT, serial, RUN_ID, action, context, comment)
@@ -271,6 +275,8 @@ def track_interaction(puerto, serial, action, state, comment):
 def procesar_placa(puerto, serial, videos_por_placa):
     stats = dict(serial=serial, exitos=0, bloqueos=0, errores=0, scrolls=0, likes=0, comentarios=0, costo=0.0)
     try:
+        if __name__ == '__main__' and not verificar_limites_diarios(serial, 'tiktok', db_path=AUDIT):
+            raise DailyLimitReached('LIMITE_DIARIO')
         preparar_proxy_app(puerto, serial)
         abrir_tiktok(puerto, serial)
         for cycle in range(videos_por_placa):
@@ -302,12 +308,18 @@ def procesar_placa(puerto, serial, videos_por_placa):
                     record(AUDIT, serial, action, 'input_finished_unconfirmed', state['target'], RUN_ID)
                 stats[metric] += 1
                 require_feed(puerto, serial, 'after_'+action)
+                if __name__ == '__main__' and not verificar_limites_diarios(serial, 'tiktok', db_path=AUDIT):
+                    raise DailyLimitReached('LIMITE_DIARIO')
             hacer_scroll(puerto, serial)
             stats['scrolls'] += 1
             record(AUDIT, serial, 'scroll', 'input_finished_unconfirmed', state['target'], RUN_ID)
             require_feed(puerto, serial, 'after_scroll')
             telemetria_local.registrar_evento(serial, 'PASS_SCROLL', 'PASS', True, costo_estimado_usd=COSTO_POR_EVALUACION)
             stats['exitos'] += 1
+    except DailyLimitReached:
+        stats['estado'] = 'LIMITE_DIARIO'
+        record(AUDIT, serial, 'stopped', 'LIMITE_DIARIO', run_id=RUN_ID)
+        print(f'[{serial}] LIMITE_DIARIO: placa omitida o detenida.', flush=True)
     except Exception as error:
         stats['errores'] += 1
         reason = str(error) if isinstance(error, AdbCommandError) else type(error).__name__
@@ -366,7 +378,9 @@ def ejecutar_tanda(placas: list, videos_por_placa):
 def prueba_dirigida(placas_vivas, serial_predefinido=None, videos_por_placa=5):
     serial_target = serial_predefinido or input("Serial de la placa: ").strip()
     placa = next((p for p in placas_vivas if p["serial"] == serial_target), None)
-    if not placa: return print(f"ERROR: Placa {serial_target} no encontrada.")
+    if not placa:
+        print('DESCONECTADA: placa dirigida no disponible en ADB.', flush=True)
+        raise SystemExit(2)
 
     os.makedirs('logs', exist_ok=True)
     with open(f"logs/prueba_{serial_target.replace(':', '_')}.log", 'w') as log:
@@ -375,6 +389,8 @@ def prueba_dirigida(placas_vivas, serial_predefinido=None, videos_por_placa=5):
     if res.get("errores", 0):
         print("Prueba detenida por error tecnico; revisar captura/vision.")
         raise SystemExit(2)
+    if res.get('estado') == 'LIMITE_DIARIO':
+        return
     print(f"Prueba completada. Log: logs/prueba_{serial_target.replace(':', '_')}.log")
 
 if __name__ == "__main__":
@@ -405,4 +421,6 @@ if __name__ == "__main__":
         try:
             if hasattr(telemetria_local, 'generar_resumen'): telemetria_local.generar_resumen()
         except Exception: pass
-    else: print("No hay placas. Revisa Panda.")
+    else:
+        print('DESCONECTADA: ninguna placa disponible en ADB.', flush=True)
+        raise SystemExit(2)

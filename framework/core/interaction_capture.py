@@ -163,7 +163,7 @@ def _capture(capture):
 
 @contextmanager
 def audit_attempt(app, serial, action, capture, *, comment=None, context=None,
-                  run_id=None, db_path=DB, logs=LOGS, simulated=False):
+                  run_id=None, db_path=DB, logs=LOGS, simulated=False, limits_telemetry=None):
     """Record visible context before input and a screenshot after input/failure."""
     context = dict(context or {})
     observed = {}
@@ -179,7 +179,7 @@ def audit_attempt(app, serial, action, capture, *, comment=None, context=None,
     now = datetime.now(ZONE)
     day = now.date().isoformat()
     identifier = begin(db_path, serial, run_id or uuid4().hex, action, context, comment,
-                       app=app, simulated=simulated, timestamp=now)
+                       app=app, simulated=simulated, timestamp=now, limits_telemetry=limits_telemetry)
     try:
         before = _save(image, logs, day, app, serial, identifier, 'before')
     except OSError as error:

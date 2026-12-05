@@ -62,13 +62,14 @@ def context_from_nodes(nodes):
 
 
 def begin(path, serial, run_id, action, context, comment_text=None, *, app='tiktok',
-          simulated=False, before_png=False, timestamp=None):
+          simulated=False, before_png=False, timestamp=None, limits_telemetry=None):
     if app not in ('tiktok', 'x') or action not in ('like', 'comment', 'retweet'):
         raise ValueError('Accion invalida')
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     identifier = uuid4().hex
-    now = (timestamp or datetime.now(ZONE)).isoformat()
+    observed = timestamp or datetime.now(ZONE)
+    now = observed.isoformat()
     fields = {key: context.get(key) for key in ('author', 'description', 'post_url', 'post_id')}
     # Revalidate external UI data at the persistence boundary.
     if fields['post_url'] and not re.fullmatch(r'https://(?:www\.)?tiktok\.com/@[A-Za-z0-9_.]+/video/\d+', fields['post_url']):
@@ -77,6 +78,12 @@ def begin(path, serial, run_id, action, context, comment_text=None, *, app='tikt
     values = [str(fields[key])[:2000] if fields[key] is not None else None
               for key in ('author', 'description', 'post_url', 'post_id')]
     with closing(sqlite3.connect(path, timeout=10)) as db, db:
+        if limits_telemetry is not None and not simulated:
+            from core.operator_limits import DailyLimitReached, check_in_transaction
+
+            db.execute('BEGIN IMMEDIATE')
+            if not check_in_transaction(db, serial, app, limits_telemetry, observed.astimezone(ZONE).date()):
+                raise DailyLimitReached('LIMITE_DIARIO')
         schema(db)
         db.execute('INSERT INTO operator_interactions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
                    (identifier, now, now, serial, run_id, action, 'attempt_started_unconfirmed',

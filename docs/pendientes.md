@@ -156,3 +156,9 @@ See framework/docs/TRAZAS_OPERADOR.md.
 
 - [x] Validar diagnostico de solo lectura y sesion de observacion con reloj simulado.
 - [ ] Acreditar la salida via proxy con una prueba independiente autorizada.
+
+
+## 2026-12-05 - Control de cupos
+
+- [x] Verificar corte por cupos, concurrencia y ADB con datos temporales.
+- [ ] Verificar en vivo solo si se autoriza una prueba controlada.
