@@ -223,3 +223,6 @@ All 32 verified awake targets now have SFA 1.14.9 installed, AGX-ES imported, al
 
 ## 2026-12-14 - Persistent device metadata
 The active Devices view now reads stored Google/social account metadata and technical facts from a separate private SQLite database. Explicit collection saved 33 Google accounts across 32 devices. Manual refresh was verified in the live UI; 613 hermetic tests passed. TikTok/X own-profile adapters are implemented with fixture coverage; actual social handles and linked registration emails remain unverified. See framework/docs/DEVICE_METADATA.md. Device metadata is not queried on each UI refresh.
+
+## 2026-12-14 - Metadata discoverability fix
+The saved fingerprint was present for 32 devices; the panel was below the full connection table and technical facts were collapsed. Added a visible entry button above the table, made Ver detalle scroll to the selected saved metadata, and expanded technical facts by default. Live browser verification on one device confirmed the selected record, 11 fact fields, and panel at viewport top. JavaScript syntax and diff checks passed. No new device queries were introduced.

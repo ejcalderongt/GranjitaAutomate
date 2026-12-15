@@ -174,3 +174,5 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 - [ ] Validate actual TikTok/X own profiles when visible; registration email remains unknown.
 - [ ] Back up private metadata SQLite and device salt through the private backup process.
 - [ ] Restore origin write access for remote backup; prior pushes returned HTTP 403.
+
+- [x] Make saved metadata discoverable from the connection table and display technical facts expanded (2026-12-14).

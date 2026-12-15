@@ -113,6 +113,7 @@
   <section class="panel" aria-labelledby="health-title">
     <h2 id="health-title">Conexión de placas</h2>
     <p id="health-summary" aria-live="polite">Esperando el inventario en vivo.</p>
+    <p><button id="metadata-jump" class="secondary" type="button">Ver correos, cuentas y ficha t&eacute;cnica</button> Selecciona &laquo;Ver detalle&raquo; en una placa para abrir su ficha guardada.</p>
     <label for="health-filter">Mostrar</label>
     <select id="health-filter">
       <option value="all">Todas</option>
@@ -139,7 +140,7 @@
     <p id="metadata-status" role="status">Selecciona una placa para consultar sus datos guardados.</p>
     <div class="table-wrap"><table><thead><tr><th>Placa</th><th>App</th><th>Correo / usuario</th><th>Perfil</th><th>Gmail del dispositivo</th><th>Correo vinculado</th><th>Estado / fuente</th><th>&Uacute;ltima verificaci&oacute;n</th></tr></thead><tbody id="metadata-accounts"></tbody></table></div>
     <p id="metadata-empty" hidden>Sin cuentas confirmadas en el inventario guardado.</p>
-    <details><summary>Ficha t&eacute;cnica observada</summary><p id="metadata-facts-date"></p><dl id="metadata-facts"></dl></details>
+    <details open><summary>Ficha t&eacute;cnica observada</summary><p id="metadata-facts-date"></p><dl id="metadata-facts"></dl></details>
     <details><summary>Historial de lecturas</summary><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody id="metadata-history"></tbody></table></div></details>
   </section>
   <section class="panel" aria-labelledby="inventory-title">

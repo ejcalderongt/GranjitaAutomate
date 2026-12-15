@@ -110,7 +110,9 @@
     });
     document.addEventListener('device-metadata-select', event => {
         if (!busy && inventory.some(d => d.id === event.detail)) { selector.value = event.detail; load(); }
+        el('device-metadata-panel').scrollIntoView({block: 'start'});
     });
+    el('metadata-jump').addEventListener('click', () => el('device-metadata-panel').scrollIntoView({block: 'start'}));
     selector.addEventListener('change', () => load());
     el('metadata-load').addEventListener('click', () => load());
     el('metadata-read').addEventListener('click', () => load(true));
