@@ -220,3 +220,6 @@ Operational framework location verified as C:/dev/Framwork/framework. Official S
 
 ## Operational update 2026-12-14 - SFA rollout
 All 32 verified awake targets now have SFA 1.14.9 installed, AGX-ES imported, always-on selected, foreground VPN and core listener checked, and a successful direct HTTPS exit located in ES. Two connected but asleep devices were excluded. Existing SuperProxy credentials were preserved. Provider request rejections occurred during validation; long-term stability and unique exits are not established. No three-device selection was made. Details: framework/docs/SFA_ROLLOUT.md.
+
+## 2026-12-14 - Persistent device metadata
+The active Devices view now reads stored Google/social account metadata and technical facts from a separate private SQLite database. Explicit collection saved 33 Google accounts across 32 devices. Manual refresh was verified in the live UI; 613 hermetic tests passed. TikTok/X own-profile adapters are implemented with fixture coverage; actual social handles and linked registration emails remain unverified. See framework/docs/DEVICE_METADATA.md. Device metadata is not queried on each UI refresh.

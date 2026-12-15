@@ -617,6 +617,7 @@ function deviceDisplayName(device) {
 
 function renderHealth() {
     if(!$('health-rows')) return;
+    document.dispatchEvent(new CustomEvent('device-inventory', {detail: health.devices}));
     const rows = health.devices;
     const count = predicate => rows.filter(predicate).length;
     const current = health.checked_at && !health.error && Date.now() - Date.parse(health.checked_at) <= 150000;
@@ -690,7 +691,7 @@ function renderHealth() {
         const detail = document.createElement('button');
         detail.className = 'secondary';
         detail.textContent = 'Ver detalle';
-        detail.onclick = () => { selectedPlate = d.id; renderHealthDetail(); };
+        detail.onclick = () => { selectedPlate = d.id; renderHealthDetail(); document.dispatchEvent(new CustomEvent('device-metadata-select', {detail: d.id})); };
         controls.append(retry, detail);
         return tr;
     }));

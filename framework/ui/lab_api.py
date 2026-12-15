@@ -23,6 +23,8 @@ from core.device_map import _derive_ref
 from config.farm_policy import FarmPolicy
 from config.farm_preflight import load_synthetic_fixture, run_farm_preflight, write_evidence
 from core.device_aliases import ALIAS_DB, read_aliases
+from core.device_metadata import MetadataStore
+from core.device_metadata_reader import AndroidMetadataReader
 from core.panda_lab_status import read_dashboard
 from scripts.auditoria_integrada import FRESH_SECONDS, network_readiness, proxy_status, telemetry_status
 from core.step_traces import recent as recent_traces, scroll_counts_for_day, trace_dir
@@ -68,6 +70,11 @@ class LanzarRequest(BaseModel):
 
 class DeviceVpnRequest(BaseModel):
     configured: StrictBool | None
+
+
+class MetadataReadRequest(BaseModel):
+    model_config = {'extra': 'forbid'}
+    include_visible_profile: StrictBool = False
 
 
 class ConsumoQARequest(BaseModel):
@@ -153,6 +160,8 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     batch_progress = {}
     console_drained = Event()
     console_drained.set()
+    metadata_store = MetadataStore(root)
+    metadata_read_lock = asyncio.Lock()
 
     def capture_console(stream, drained):
         in_traceback = False
@@ -295,6 +304,62 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     @app.get('/api/device-health')
     async def health():
         return device_health.snapshot() if device_health else {'devices': [], 'limit': 5}
+
+    @app.get('/api/device-metadata')
+    async def saved_metadata(ref: str | None = None):
+        try:
+            data = await asyncio.to_thread(metadata_store.read, ref)
+            return JSONResponse(data, headers={'Cache-Control': 'no-store'})
+        except ValueError:
+            raise HTTPException(422, 'Referencia de placa invalida.') from None
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, 'No se pudo leer el inventario guardado.') from None
+
+    @app.post('/api/device-metadata/{ref}/read')
+    async def read_metadata(ref: str, body: MetadataReadRequest, request: Request):
+        if request.headers.get('X-Lab-Action') != 'device-metadata':
+            raise HTTPException(403)
+        if not re.fullmatch('[a-f0-9]{16}', ref) or device_health is None:
+            raise HTTPException(404, 'Placa desconocida.')
+        if metadata_read_lock.locked():
+            raise HTTPException(409, 'Ya hay una lectura de metadatos en curso.')
+        if any(worker is not None and worker.poll() is None for worker in (process, process_x)):
+            raise HTTPException(409, 'Espera a que termine la operacion activa.')
+        salt = os.environ.get('PANDA_DEVICE_SALT')
+        target = None
+        with device_health.lock:
+            checked = device_health.checked
+            try:
+                fresh = bool(checked) and 0 <= datetime.now().timestamp() - datetime.fromisoformat(checked.replace('Z', '+00:00')).timestamp() <= 150
+            except (AttributeError, ValueError):
+                fresh = False
+            if salt and not device_health.error and fresh:
+                for serial, record in device_health.known.items():
+                    if _derive_ref(serial, salt) == ref:
+                        row = device_health.rows.get(ref, {})
+                        if row.get('association') == 'ASOCIADA' and row.get('connection') == 'CONECTADA':
+                            target = (serial, dict(record))
+                        break
+        if target is None:
+            raise HTTPException(409, 'No hay una asociacion ADB confirmada para esta placa.')
+        serial, record = target
+        async with metadata_read_lock:
+            try:
+                native = json.loads((root/'config/native_dependencies.local.json').read_text())
+                reader = AndroidMetadataReader(native['adb_path'], salt)
+                result = await asyncio.to_thread(reader.collect, ref=ref, serial=serial,
+                    transport=record['transporte'], host=record.get('adb_host', '127.0.0.1'),
+                    port=int(record['adb_port']), visible=body.include_visible_profile)
+                await asyncio.to_thread(metadata_store.save, ref, result)
+                data = await asyncio.to_thread(metadata_store.read, ref)
+                return JSONResponse(data, headers={'Cache-Control': 'no-store'})
+            except (KeyError, ValueError, OSError, sqlite3.Error, subprocess.SubprocessError, RuntimeError) as exc:
+                try:
+                    await asyncio.to_thread(metadata_store.save, ref, {'status': 'failed', 'facts': None,
+                        'accounts': [], 'parts': {'reader': {'status': 'failed', 'error_type': type(exc).__name__}}})
+                except (ValueError, OSError, sqlite3.Error):
+                    pass
+                raise HTTPException(503, 'Lectura no confirmada. Se conserva el inventario anterior.') from None
 
     @app.get('/api/red/diagnostico')
     async def network_diagnosis():
@@ -759,7 +824,7 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
 
     @app.get('/static/{name}')
     async def static(name: str):
-        if name not in ('app.js', 'interactions.js', 'style.css'):
+        if name not in ('app.js', 'interactions.js', 'metadata.js', 'style.css'):
             raise HTTPException(404)
         return FileResponse(Path(__file__).parent / 'lab_static' / name)
 

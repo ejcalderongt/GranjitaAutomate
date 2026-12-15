@@ -168,3 +168,9 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 
 
 - Remote backup for the 2026-12-14 SFA rollout remains pending: origin rejected push to dev2026-work with HTTP 403. The source and documentation commit is preserved locally; restore repository write access before retrying.
+
+## 2026-12-14 - Device metadata
+- [x] Persist device account observations, provenance, history and technical facts; add manual-reader panel.
+- [ ] Validate actual TikTok/X own profiles when visible; registration email remains unknown.
+- [ ] Back up private metadata SQLite and device salt through the private backup process.
+- [ ] Restore origin write access for remote backup; prior pushes returned HTTP 403.

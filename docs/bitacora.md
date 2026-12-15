@@ -258,3 +258,6 @@ Installed official SFA 1.14.9 on the authorized target and imported private AGX-
 
 ## 2026-12-14 - Authorized SFA rollout
 Completed installation and always-on activation on 32 awake, identity-verified targets after explicit VPN permission approval. Final state and direct HTTPS/GeoIP checks passed for all 32; two asleep devices were untouched. Native probes and two tunnel reconnects recovered initial failures. Added reproducible verification source and private evidence exclusions. See framework/docs/SFA_ROLLOUT.md.
+
+## 2026-12-14 - Persistent device metadata
+The active Devices view now reads stored Google/social account metadata and technical facts from a separate private SQLite database. Explicit collection saved 33 Google accounts across 32 devices. Manual refresh was verified in the live UI; 613 hermetic tests passed. TikTok/X own-profile adapters are implemented with fixture coverage; actual social handles and linked registration emails remain unverified. See framework/docs/DEVICE_METADATA.md. Device metadata is not queried on each UI refresh.

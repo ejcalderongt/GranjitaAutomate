@@ -126,6 +126,22 @@
     </table></div>
     <pre id="health-detail" hidden></pre>
   </section>
+  <section class="panel" id="device-metadata-panel" aria-labelledby="metadata-title">
+    <div class="panel-heading"><div><h2 id="metadata-title">Cuentas y ficha del dispositivo</h2>
+      <p>Datos guardados. Las lecturas del dispositivo se ejecutan solo cuando las solicitas.</p></div></div>
+    <div class="interaction-actions">
+      <label>Placa <select id="metadata-device" aria-label="Placa para consultar metadatos"></select></label>
+      <button id="metadata-load" class="secondary" type="button">Consultar guardado</button>
+      <button id="metadata-read" type="button">Leer dispositivo ahora</button>
+    </div>
+    <label><input type="checkbox" id="metadata-visible"> Incluir el perfil propio que est&eacute; visible en TikTok o X</label>
+    <p class="operator-empty">La lectura no abre perfiles ni cambia de cuenta. El Gmail del dispositivo no acredita el correo de registro de una red social.</p>
+    <p id="metadata-status" role="status">Selecciona una placa para consultar sus datos guardados.</p>
+    <div class="table-wrap"><table><thead><tr><th>Placa</th><th>App</th><th>Correo / usuario</th><th>Perfil</th><th>Gmail del dispositivo</th><th>Correo vinculado</th><th>Estado / fuente</th><th>&Uacute;ltima verificaci&oacute;n</th></tr></thead><tbody id="metadata-accounts"></tbody></table></div>
+    <p id="metadata-empty" hidden>Sin cuentas confirmadas en el inventario guardado.</p>
+    <details><summary>Ficha t&eacute;cnica observada</summary><p id="metadata-facts-date"></p><dl id="metadata-facts"></dl></details>
+    <details><summary>Historial de lecturas</summary><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody id="metadata-history"></tbody></table></div></details>
+  </section>
   <section class="panel" aria-labelledby="inventory-title">
     <h2 id="inventory-title">Inventario y última corrida</h2>
     <p>Estado segun la ultima comprobacion. El ID de inventario es estable.</p>
@@ -361,5 +377,6 @@
 
 <script src="/static/app.js"></script>
 <script src="/static/interactions.js"></script>
+<script src="/static/metadata.js"></script>
 </body>
 </html>
