@@ -251,3 +251,7 @@ Panel local con diagnostico de solo lectura y observacion de conectividad durant
 ## 2026-12-05 - Limites de ejecucion
 
 El worker web y los dos calentadores usan el control compartido de cupos. Se verificaron los argumentos del panel, la exclusion por ADB y la auditoria existente. 605 pruebas aprobadas y corte previo a apertura probado en los tres ejecutables con inventario simulado.
+
+## 2026-12-14 - SFA pilot configuration
+Installed official SFA 1.14.9 on the authorized target and imported private AGX-ES profile. One standalone Android core HTTPS exit was independently located in Madrid, ES. A later attempt failed; VPN permission remains pending. Details: framework/docs/SFA_PROXY_PILOT.md. No secrets or private evidence included.
+

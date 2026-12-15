@@ -213,3 +213,7 @@ Red y proxies permite consultar la ultima lectura del monitor y observar cambios
 ## 2026-12-05 - Control de cupos
 
 TikTok web conserva operator_worker.py. TikTok directo y X comparten los limites diarios con el worker. Se conservan los controles de interfaz y la auditoria anterior. Ver framework/docs/LAB_UI.md.
+
+## Verification update 2026-12-14 - SFA pilot
+Operational framework location verified as C:/dev/Framwork/framework. Official SFA installed on one authorized target; local AGX-ES profile imported. Core-only HTTPS exit observed in ES, not device-wide VPN proof. VPN permission pending operator confirmation. See framework/docs/SFA_PROXY_PILOT.md for scope and remaining checks.
+

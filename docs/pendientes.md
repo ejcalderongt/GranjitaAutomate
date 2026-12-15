@@ -162,3 +162,7 @@ See framework/docs/TRAZAS_OPERADOR.md.
 
 - [x] Verificar corte por cupos, concurrencia y ADB con datos temporales.
 - [ ] Verificar en vivo solo si se autoriza una prueba controlada.
+
+## 2026-12-14 - SFA proxy pilot
+Pending operator confirmation for the new Android VPN permission on the authorized pilot target. Core HTTPS exit was located in ES by two GeoIP services; device-wide VPN and stability remain unverified. See framework/docs/SFA_PROXY_PILOT.md.
+
