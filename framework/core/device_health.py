@@ -41,6 +41,7 @@ class DeviceHealth:
         self.error = None
         self.checked = None
         self.known = {}
+        self.metadata_routes = {}
         try:
             old = json.loads(self.path.read_text(encoding='ascii'))
             self.known = old.get('known', {})
@@ -166,6 +167,7 @@ class DeviceHealth:
                                             adb_last_seen.get(serial) or old.get('last_adb_connection')),
                        attempts=attempts, persistent=failure and attempts>=self.limit and due<=monotonic(),
                        reason=reason, history=history)
+            rec['metadata_readable'] = bool(route and route.status == 'device')
             return rec, failure, due, row, historic
 
         with ThreadPoolExecutor(max_workers=4) as workers:
@@ -218,6 +220,10 @@ class DeviceHealth:
             rec['history'] = (rec['history']+[record])[-20:]
             self.due[ref] = monotonic()+BACKOFF[rec['attempts']-1]
         with self.lock:
+            self.metadata_routes = {_derive_ref(serial, salt): dict(transporte=route.serial,
+                adb_host=route.server.host, adb_port=route.server.port)
+                for serial, route in pool.devices.items()
+                if route.status == 'device' and serial in known}
             self.known = known
             self.rows = {rec['id']:rec for rec,*_ in observations}
             self.error = None

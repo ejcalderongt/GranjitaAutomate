@@ -114,11 +114,24 @@ Account History:
             self.assertEqual(first.status_code, 200)
             self.assertEqual(first.json()['accounts'][0]['identifier'], 'qa@example.com')
             self.assertEqual(first.headers['cache-control'], 'no-store')
+            # A verified current ADB route is enough for metadata even if Panda
+            # omits the plate. Historical transport alone is never enough.
+            monitor.rows[ref] = {'association': 'PLACA_AUSENTE', 'connection': 'RECONECTANDO', 'metadata_readable': True}
+            monitor.metadata_routes = {ref: {'transporte': '192.168.1.10:5555', 'adb_port': 5038}}
+            fallback = client.post('/api/device-metadata/'+ref+'/read', headers=headers, json={})
+            self.assertEqual(fallback.status_code, 200)
+            self.assertEqual(reader.return_value.collect.call_args.kwargs['transport'], '192.168.1.10:5555')
+            monitor.metadata_routes = {}
+            self.assertEqual(client.post('/api/device-metadata/'+ref+'/read', headers=headers, json={}).status_code, 409)
+            monitor.metadata_routes = {ref: {'transporte': '192.168.1.10:5555', 'adb_port': 5038}}
+            monitor.checked = '2000-01-01T00:00:00+00:00'
+            self.assertEqual(client.post('/api/device-metadata/'+ref+'/read', headers=headers, json={}).status_code, 409)
+            monitor.checked = datetime.now(timezone.utc).isoformat()
             reader.return_value.collect.side_effect = ValueError('secret-exception-not-for-output')
             failure = client.post('/api/device-metadata/'+ref+'/read', headers=headers, json={})
             self.assertEqual(failure.status_code, 503)
             self.assertNotIn('secret-exception', failure.text)
             saved = client.get('/api/device-metadata?ref='+ref).json()
-            self.assertEqual(saved['accounts'], first.json()['accounts'])
+            self.assertEqual(saved['accounts'], fallback.json()['accounts'])
             self.assertEqual(saved['runs'][0]['status'], 'failed')
-            self.assertEqual(reader.return_value.collect.call_count, 2)
+            self.assertEqual(reader.return_value.collect.call_count, 3)

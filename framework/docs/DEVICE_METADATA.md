@@ -58,8 +58,14 @@ for missing permissions, account changes and ambiguous screens.
 GET /api/device-metadata?ref=<device_ref> reads saved data only, with no-store.
 POST /api/device-metadata/<device_ref>/read requires X-Lab-Action:
 device-metadata and a JSON include_visible_profile boolean, false by default.
-It checks fresh monitor identity/association and rejects concurrent reads or
+It checks fresh monitor identity/routes and rejects concurrent reads or
 active social workers. It saves a read result before returning the updated view.
+Panda association is not required when the current monitor has independently
+verified the physical ADB route. That route stays in memory, is never accepted
+from the browser, and is rechecked by the reader before and after collection.
+A historical IP alone is insufficient. Connection status and per-part results
+are displayed separately from saved observations; unavailable routes disable
+the read button while saved data remains accessible.
 
 From the framework root:
 

@@ -339,9 +339,13 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
                         row = device_health.rows.get(ref, {})
                         if row.get('association') == 'ASOCIADA' and row.get('connection') == 'CONECTADA':
                             target = (serial, dict(record))
+                        elif row.get('metadata_readable'):
+                            route = getattr(device_health, 'metadata_routes', {}).get(ref)
+                            if route:
+                                target = (serial, dict(route))
                         break
         if target is None:
-            raise HTTPException(409, 'No hay una asociacion ADB confirmada para esta placa.')
+            raise HTTPException(409, 'No hay una ruta ADB con identidad fisica verificada para esta placa. Comprueba que este encendida y conectada, y usa Reintentar ahora en el listado.')
         serial, record = target
         async with metadata_read_lock:
             try:

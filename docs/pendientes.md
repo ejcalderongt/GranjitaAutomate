@@ -176,3 +176,5 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 - [ ] Restore origin write access for remote backup; prior pushes returned HTTP 403.
 
 - [x] Make saved metadata discoverable from the connection table and display technical facts expanded (2026-12-14).
+
+- [x] Allow metadata reads over current physically verified ADB routes without requiring Panda association; validated on the previously blocked plate (2026-12-14).

@@ -17,7 +17,12 @@
     const cell = value => { const td = document.createElement('td'); td.textContent = value; return td; };
     const displayName = ref => { const d = inventory.find(d => d.id === ref); return d?.panda_name || d?.alias || ref; };
     function controls() {
-        el('metadata-read').disabled = busy || !selector.value;
+        const device = inventory.find(d => d.id === selector.value);
+        const available = device && (device.metadata_readable || (device.association === 'ASOCIADA' && device.connection === 'CONECTADA'));
+        el('metadata-read').disabled = busy || !available;
+        el('metadata-connection').textContent = !device ? '' : available
+            ? 'ADB disponible para lectura. ' + (device.association === 'ASOCIADA' ? 'Placa asociada en Panda.' : 'Sin asociacion Panda; se comprobara la identidad fisica por ADB.')
+            : 'Lectura no disponible: no hay una ruta ADB verificada. Comprueba que la placa este encendida y conectada; usa Reintentar ahora en el listado. Consultar guardado sigue disponible.';
         el('metadata-load').disabled = busy || !selector.value;
         selector.disabled = busy;
     }
@@ -48,6 +53,7 @@
         });
         el('metadata-accounts').replaceChildren(...rows);
         el('metadata-empty').hidden = data.accounts.length !== 0;
+        el('metadata-empty').textContent = data.runs.length ? 'No se confirmaron cuentas en las lecturas guardadas. Revisa el historial para ver que partes se pudieron leer.' : 'Esta placa aun no tiene una lectura guardada. No es un fallo del fingerprint: todavia no se ha recopilado su ficha.';
         const fact = data.facts[0];
         el('metadata-facts-date').textContent = fact ? 'Observado: ' + date(fact.observed_at) : 'Sin ficha tecnica guardada.';
         const facts = [];
@@ -75,7 +81,7 @@
             return tr;
         }));
         const latest = data.runs[0];
-        el('metadata-status').textContent = latest ? 'Ultima lectura: ' + date(latest.read_at) + ' - ' + (labels[latest.status] || latest.status) : 'Aun no se ha leido esta placa.';
+        el('metadata-status').textContent = latest ? 'Ultima lectura: ' + date(latest.read_at) + ' - ' + (labels[latest.status] || latest.status) + '. ' + Object.entries(latest.parts).map(([key, part]) => (key === 'fingerprint' ? 'Ficha tecnica' : appNames[key] || key) + ': ' + (labels[part.status] || part.status)).join(' / ') : 'Aun no se ha leido esta placa.';
     }
     async function load(readDevice = false) {
         if (!selector.value || busy) return;
