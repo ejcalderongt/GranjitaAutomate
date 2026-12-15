@@ -164,5 +164,7 @@ See framework/docs/TRAZAS_OPERADOR.md.
 - [ ] Verificar en vivo solo si se autoriza una prueba controlada.
 
 ## 2026-12-14 - SFA proxy pilot
-Pending operator confirmation for the new Android VPN permission on the authorized pilot target. Core HTTPS exit was located in ES by two GeoIP services; device-wide VPN and stability remain unverified. See framework/docs/SFA_PROXY_PILOT.md.
+Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 awake targets. SFA always-on, foreground service, core listener and direct HTTPS with ES GeoIP were verified for all 32. Next: select three targets when instructed; investigate intermittent provider rejections. See framework/docs/SFA_ROLLOUT.md.
 
+
+- Remote backup for the 2026-12-14 SFA rollout remains pending: origin rejected push to dev2026-work with HTTP 403. The source and documentation commit is preserved locally; restore repository write access before retrying.

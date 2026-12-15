@@ -255,3 +255,6 @@ El worker web y los dos calentadores usan el control compartido de cupos. Se ver
 ## 2026-12-14 - SFA pilot configuration
 Installed official SFA 1.14.9 on the authorized target and imported private AGX-ES profile. One standalone Android core HTTPS exit was independently located in Madrid, ES. A later attempt failed; VPN permission remains pending. Details: framework/docs/SFA_PROXY_PILOT.md. No secrets or private evidence included.
 
+
+## 2026-12-14 - Authorized SFA rollout
+Completed installation and always-on activation on 32 awake, identity-verified targets after explicit VPN permission approval. Final state and direct HTTPS/GeoIP checks passed for all 32; two asleep devices were untouched. Native probes and two tunnel reconnects recovered initial failures. Added reproducible verification source and private evidence exclusions. See framework/docs/SFA_ROLLOUT.md.

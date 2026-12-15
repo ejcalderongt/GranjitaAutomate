@@ -217,3 +217,6 @@ TikTok web conserva operator_worker.py. TikTok directo y X comparten los limites
 ## Verification update 2026-12-14 - SFA pilot
 Operational framework location verified as C:/dev/Framwork/framework. Official SFA installed on one authorized target; local AGX-ES profile imported. Core-only HTTPS exit observed in ES, not device-wide VPN proof. VPN permission pending operator confirmation. See framework/docs/SFA_PROXY_PILOT.md for scope and remaining checks.
 
+
+## Operational update 2026-12-14 - SFA rollout
+All 32 verified awake targets now have SFA 1.14.9 installed, AGX-ES imported, always-on selected, foreground VPN and core listener checked, and a successful direct HTTPS exit located in ES. Two connected but asleep devices were excluded. Existing SuperProxy credentials were preserved. Provider request rejections occurred during validation; long-term stability and unique exits are not established. No three-device selection was made. Details: framework/docs/SFA_ROLLOUT.md.
