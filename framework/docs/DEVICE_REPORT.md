@@ -86,3 +86,47 @@ verified in the live UI. Independent XLSX checks found five sheets, 36 devices,
 full/masked phone states, native hyperlinks and no formulas. Style checks passed
 with no violations; PDF phone pages were rendered and inspected. This is a
 validated reader and pilot inventory, not a completed fleet phone census.
+
+## Repeatable fleet census
+
+Use scripts/inventory_device_accounts.py with --account-phone, --apps tiktok x
+and --workers 2 against a private identity-verified route inventory. Each app
+read is persisted immediately; private JSON progress is replaced atomically
+after each device completes. A confirmed profile alone is not a successful
+phone read. Do not accept permission, login or terms prompts as part of a census.
+
+Before running, create a private SQLite backup. After completion, run
+scripts/validate_phone_inventory.py with --results, --roster, --baseline and
+--output paths. It checks unique per-device/app jobs, saved run references,
+phone observation attribution, database integrity and preservation of historical
+account/fact keys. It exports a private detailed CSV, effectiveness JSON and
+PDF/Excel inventory with effectiveness by app. Full numbers remain complete;
+source-masked numbers are marked partial without inventing hidden digits.
+
+## Completed fleet census, 2026-12-16
+
+Attempted both apps on 35 available devices out of the 36-device roster. All
+70 device/app results and 93 physical reader attempts were reconciled to saved
+SQLite runs. A private baseline backup and final backup passed integrity checks;
+all 79 historical account keys and existing fact keys were preserved.
+
+X yielded 24 complete phones (68.6% of 35 app attempts); TikTok yielded 12
+source-masked phones (34.3%). Remaining results are explicitly pending, not
+evidence of no linked number. Two complete-number groups span distinct accounts.
+The program adds no phone masking and does not reconstruct masked digits.
+
+A diagnostic found hidden zero-size X Posts tabs incorrectly excluding valid
+owner headers. Ignoring zero-area boundaries recovered eight additional full
+phones. A regression test guards this case; 657 hermetic tests passed.
+
+Private evidence is under runs/phone-census-final-report/: effectiveness JSON,
+detailed CSV, six-sheet Excel and PDF with effectiveness table. Independent
+checks confirmed 36 roster rows, 24 complete and 12 partial latest account phone
+entries, no workbook formulas, zero style violations and readable PDF pages.
+The live UI showed 36 phone observations and two shared-number groups.
+
+Pending X: four login requirements, five profile confirmations and two settings
+reads. Pending TikTok: twelve terms notices, four permission decisions, three
+profile confirmations, two settings reads, one authentication gate and one
+failed return attribution. One disconnected roster device was not attempted.
+No account, VPN or permission settings were changed.

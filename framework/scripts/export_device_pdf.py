@@ -42,6 +42,14 @@ def render(report, output):
     s=report['summary']
     story.append(table([['Placas','Con ficha tecnica','Google en Android','TikTok observado','X observado','Sin lectura'],
         [s['devices'],s['with_facts'],str(s['google_records'])+' registros',s['tiktok_devices'],s['x_devices'],s['unread']]], [width/6]*6))
+    if report.get('collection_effectiveness'):
+        collection=report['collection_effectiveness']
+        story += [Spacer(1,14),Paragraph('Efectividad de la recoleccion de telefonos',styles['FleetH2'])]
+        metrics=[['App','Intentos','Completos','Parciales de origen','Sin numero obtenido','Con numero observado']]
+        for app,m in collection['metrics'].items():
+            metrics.append([app.upper(),m['attempts'],m['states'].get('full',0),m['states'].get('masked',0),
+                m['attempts']-m['phone_obtained'],str(m['phone_obtained_percent'])+'%'])
+        story += [table(metrics,[width/6]*6),p(str(collection['attempted_devices'])+' de '+str(collection['roster_devices'])+' placas; '+str(collection['physical_reads'])+' lecturas fisicas. Los numeros se muestran tal como los entrega cada app. Los parciales no acreditan coincidencias exactas.')]
     story += [Spacer(1,18),Paragraph('Coincidencias y relaciones por verificar',styles['FleetH2'])]
     by_ref={d['ref']:d for d in report['devices']}
     labels={'email_shared':'Correo compartido en Android','profile_shared':'Perfil compartido',

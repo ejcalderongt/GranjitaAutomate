@@ -15,7 +15,7 @@ from core.device_metadata import MetadataStore
 from core.device_metadata_reader import AndroidMetadataReader
 
 
-def inventory_one(row, apps, adb_path, salt, store):
+def inventory_one(row, apps, adb_path, salt, store, account_phone=False):
     results = []
     for app in apps:
         try:
@@ -29,12 +29,14 @@ def inventory_one(row, apps, adb_path, salt, store):
                 raise ValueError('identity_unverified')
             result = AndroidMetadataReader(adb_path, salt).collect(ref=row['ref'], serial=serial,
                 transport=row['adb'], port=row['port'], host=row.get('host', '127.0.0.1'),
-                visible=True, screen=True, navigate_profile=True, open_app=app)
+                visible=True, screen=not account_phone, navigate_profile=True, open_app=app, read_phone=account_phone)
             run_id = store.save(row['ref'], result)
-            verified = any(a['app'] == app for a in result['accounts'])
+            verified = (result['parts'].get('account_phone',{}).get('status') == 'read' if account_phone
+                else any(a['app'] == app for a in result['accounts']))
             results.append({'ref': row['ref'], 'app': app, 'run_id': run_id,
                 'outcome': 'verified' if verified else 'failed' if result['status'] == 'partial' else 'pending',
-                'read_status': result['status'], 'parts': result['parts']})
+                'read_status': result['status'], 'parts': result['parts'],
+                'phone_state': result['parts'].get('account_phone',{}).get('state') if account_phone else None})
         except Exception as exc:
             failure = {'ref': row.get('ref'), 'app': app, 'outcome': 'failed', 'error_type': type(exc).__name__}
             try:
@@ -53,6 +55,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--apps', nargs='+', choices=('tiktok', 'x'), required=True)
     parser.add_argument('--workers', type=int, choices=(1, 2), default=2)
+    parser.add_argument('--account-phone', action='store_true', help='Explicit account-settings phone census')
     args = parser.parse_args()
     rows = json.loads(args.inventory.read_text())
     if not rows or len(rows) > 40 or len({r['ref'] for r in rows}) != len(rows):
@@ -65,7 +68,7 @@ def main():
     report = {'started_at': datetime.now(timezone.utc).isoformat(), 'devices': len(rows), 'results': []}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        pending = {pool.submit(inventory_one, row, apps, adb_path, salt, store): row for row in rows}
+        pending = {pool.submit(inventory_one, row, apps, adb_path, salt, store, args.account_phone): row for row in rows}
         for future in as_completed(pending):
             report['results'].extend(future.result())
             temporary = args.output.with_suffix(args.output.suffix+'.tmp')

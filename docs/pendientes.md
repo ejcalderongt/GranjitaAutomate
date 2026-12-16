@@ -204,3 +204,6 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 
 - [x] Implement and validate account phone reader with full X / masked TikTok pilots and UI/PDF/Excel integration (654 tests).
 - [ ] Run the explicit fleet phone census separately; resolve permission/auth prompts on affected devices and recheck the preserved VPN pilot without changing its configuration.
+
+- [x] Execute phone census on 35 available plates; validate 93 saved attempts and export full fleet plus effectiveness (657 tests).
+- [ ] Resolve remaining terms, permission, login and attribution blockers before another explicit phone census; one disconnected plate remains unread. Review two shared complete-number groups in the private report.

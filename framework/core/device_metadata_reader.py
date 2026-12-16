@@ -53,8 +53,11 @@ def visible_profile(xml, app):
         # Reposts below the profile's Posts tab can contain other valid handles.
         # Restrict attribution to the header, keeping multiple header handles ambiguous.
         def top(node):
-            match = re.fullmatch(r'\[\d+,(\d+)\]\[\d+,\d+\]', node.get('bounds', ''))
-            return int(match[1]) if match else None
+            match = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
+            if not match:
+                return None
+            x1,y1,x2,y2 = map(int,match.groups())
+            return y1 if x2>x1 and y2>y1 else None
         boundaries = [top(n) for n in nodes if any(n.get(k, '').strip().casefold() in
             ('posts', 'publicaciones') for k in ('text', 'content-desc')) and top(n) is not None]
         if boundaries:

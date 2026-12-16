@@ -10,6 +10,12 @@ from core.device_metadata_reader import AndroidMetadataReader, google_accounts, 
 
 
 class MetadataTests(unittest.TestCase):
+    def test_hidden_zero_size_posts_tab_does_not_discard_visible_owner_header(self):
+        p='com.twitter.android'
+        xml='<hierarchy><node package="'+p+'" text="Posts" bounds="[0,0][0,0]"/><node package="'+p+'" text="@qa_owner" bounds="[32,692][364,743]"/><node package="'+p+'" clickable="true"><node package="'+p+'" text="Editar perfil"/></node></hierarchy>'
+        self.assertEqual(visible_profile(xml,'x'),'@qa_owner')
+        self.assertIsNone(visible_profile(xml.replace('Editar perfil','Follow'),'x'))
+
     def test_active_accounts_only_not_account_history(self):
         raw = '''User 0:
   Accounts: 2

@@ -171,4 +171,13 @@ def workbook_tables(report):
     cross = [['ID','Tipo','Coincidencia','Placas','Nivel de evidencia','Interpretacion']]
     for f in report['findings']:
         cross.append([f['id'],f['kind'],f['value'],', '.join(by_ref[r]['plate'] or r for r in f['refs']),f['level'],f['explanation']])
-    return [('Inventario',inventory),('Cruces',cross),('Huellas',facts),('Cuentas',accounts)]
+    tables=[('Inventario',inventory),('Cruces',cross),('Huellas',facts),('Cuentas',accounts)]
+    if report.get('collection_effectiveness'):
+        collection=report['collection_effectiveness']
+        metrics=[['App','Intentos por cuenta','Numero completo','Numero parcial de origen','Sin numero obtenido','Porcentaje con numero observado']]
+        for app,m in collection['metrics'].items():
+            metrics.append([app,m['attempts'],m['states'].get('full',0),m['states'].get('masked',0),
+                m['attempts']-m['phone_obtained'],m['phone_obtained_percent']])
+        metrics.append(['Flota: '+str(collection['attempted_devices'])+' de '+str(collection['roster_devices'])+' placas; '+str(collection['physical_reads'])+' lecturas fisicas. Un numero parcial no permite confirmar cruces exactos.',None,None,None,None,None])
+        tables.append(('Efectividad',metrics))
+    return tables
