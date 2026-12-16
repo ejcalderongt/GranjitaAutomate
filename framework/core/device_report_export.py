@@ -11,12 +11,23 @@ from core.device_report import workbook_tables
 
 
 def profile_links(blob, tables):
-    """Add native, allowlisted profile hyperlinks without interpreting formulas."""
+    """Finish native links and default alignment without interpreting formulas."""
     main='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
     office='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
     package='http://schemas.openxmlformats.org/package/2006/relationships'
     with ZipFile(BytesIO(blob)) as source:
         files={name:source.read(name) for name in source.namelist()}
+    styles=ET.fromstring(files['xl/styles.xml'])
+    for group in ('cellXfs','cellStyleXfs'):
+        for xf in styles.findall('{'+main+'}'+group+'/{'+main+'}xf'):
+            alignment=xf.find('{'+main+'}alignment')
+            if alignment is None:
+                alignment=ET.Element('{'+main+'}alignment')
+                position=next((i for i,n in enumerate(xf) if n.tag.split('}')[-1] in ('protection','extLst')),len(xf))
+                xf.insert(position,alignment)
+            alignment.set('vertical','center')
+            xf.set('applyAlignment','1')
+    files['xl/styles.xml']=ET.tostring(styles,encoding='utf-8',xml_declaration=True)
     index=next(i for i,(name,_) in enumerate(tables,2) if name=='Cuentas')
     sheet_path='xl/worksheets/sheet'+str(index)+'.xml'
     rel_path='xl/worksheets/_rels/sheet'+str(index)+'.xml.rels'

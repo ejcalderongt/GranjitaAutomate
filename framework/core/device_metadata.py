@@ -28,12 +28,12 @@ class MetadataStore:
         existed = self.path.exists()
         with closing(sqlite3.connect(self.path, timeout=5)) as db:
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version > 2:
+            if version > 3:
                 raise ValueError('unsupported_metadata_schema')
-            if version == 2:
+            if version == 3:
                 return
             if existed:
-                backup = self.path.with_name(self.path.name+'.before-v2-'+uuid4().hex+'.bak')
+                backup = self.path.with_name(self.path.name+'.before-v'+('2' if version < 2 else '3')+'-'+uuid4().hex+'.bak')
                 with closing(sqlite3.connect(backup)) as target:
                     db.backup(target)
             with db:
@@ -59,7 +59,13 @@ class MetadataStore:
                         observed_at TEXT NOT NULL, run_id TEXT NOT NULL,
                         observation_json TEXT NOT NULL);
                     CREATE INDEX IF NOT EXISTS metadata_screens_device ON metadata_screens(device_ref,observed_at);
-                    PRAGMA user_version=2;
+                    CREATE TABLE IF NOT EXISTS metadata_phones (
+                        device_ref TEXT NOT NULL, app TEXT NOT NULL, identifier TEXT NOT NULL,
+                        observed_at TEXT NOT NULL, run_id TEXT NOT NULL,
+                        observation_json TEXT NOT NULL,
+                        PRIMARY KEY(run_id,app,identifier));
+                    CREATE INDEX IF NOT EXISTS metadata_phones_account ON metadata_phones(device_ref,app,identifier,observed_at);
+                    PRAGMA user_version=3;
                 ''')
 
     def save(self, ref, result):
@@ -72,7 +78,12 @@ class MetadataStore:
             snapshot = {'parts': result['parts'], 'accounts': result.get('accounts', []),
                         'facts': result.get('facts')}
             db.execute('INSERT INTO metadata_runs VALUES(?,?,?,?,?,?)',
-                       (run_id, ref, stamp, result['status'], 1, json.dumps(snapshot)))
+                       (run_id, ref, stamp, result['status'], result.get('reader_version',1), json.dumps(snapshot)))
+            for phone in result.get('phones', []):
+                from core.account_phone import validate_observation
+                validate_observation(phone)
+                db.execute('INSERT INTO metadata_phones VALUES(?,?,?,?,?,?)',
+                    (ref,phone['app'],phone['identifier'],stamp,run_id,json.dumps(phone)))
             if result.get('screen') is not None:
                 screen = result['screen']
                 if not isinstance(screen.get('text'), str) or len(screen['text']) > 20000:
@@ -112,13 +123,15 @@ class MetadataStore:
         if ref:
             valid_ref(ref)
         if not self.path.is_file():
-            return {'accounts': [], 'facts': [], 'runs': [], 'screens': []}
+            return {'accounts': [], 'facts': [], 'runs': [], 'screens': [], 'phones': []}
         with closing(sqlite3.connect(self.path.as_uri()+'?mode=ro', uri=True, timeout=3)) as db:
             db.row_factory = sqlite3.Row
             where, params = (' WHERE device_ref=?', (ref,)) if ref else ('', ())
             accounts = [dict(r) for r in db.execute('SELECT * FROM metadata_accounts'+where+' ORDER BY device_ref,app,last_seen DESC', params)]
             facts = [dict(r) for r in db.execute('SELECT * FROM metadata_facts'+where, params)]
             runs = [dict(r) for r in db.execute('SELECT * FROM metadata_runs'+where+' ORDER BY read_at DESC LIMIT 200', params)]
+            has_phones = db.execute("SELECT 1 FROM sqlite_master WHERE name='metadata_phones'").fetchone()
+            phones = [dict(r) for r in db.execute('SELECT * FROM metadata_phones'+where+' ORDER BY observed_at DESC,run_id DESC', params)] if has_phones else []
             has_screens = db.execute("SELECT 1 FROM sqlite_master WHERE name='metadata_screens'").fetchone()
             screens = [dict(r) for r in db.execute('SELECT * FROM metadata_screens'+where+' ORDER BY observed_at DESC LIMIT 20', params)] if has_screens else []
         for row in facts:
@@ -131,4 +144,6 @@ class MetadataStore:
             row['observed_facts'] = snapshot.get('facts')
         for row in screens:
             row['observation'] = json.loads(row.pop('observation_json'))
-        return {'accounts': accounts, 'facts': facts, 'runs': runs, 'screens': screens}
+        for row in phones:
+            row['observation'] = json.loads(row.pop('observation_json'))
+        return {'accounts': accounts, 'facts': facts, 'runs': runs, 'screens': screens, 'phones': phones}

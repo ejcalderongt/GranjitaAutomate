@@ -7,7 +7,7 @@ import time
 from uuid import uuid4
 from defusedxml import ElementTree as ET
 
-VERSION = 1
+VERSION = 2
 PROPERTIES = ('ro.product.manufacturer', 'ro.product.model', 'ro.product.device',
               'ro.product.cpu.abi', 'ro.build.version.release', 'ro.build.version.sdk',
               'ro.build.version.security_patch', 'ro.build.fingerprint',
@@ -79,7 +79,9 @@ class AndroidMetadataReader:
     def __init__(self, adb_path, salt, runner=subprocess.run):
         self.adb, self.salt, self.runner = str(adb_path), salt, runner
 
-    def collect(self, *, ref, serial, transport, host='127.0.0.1', port=5037, visible=False, screen=False, navigate_profile=False, open_app=None):
+    def collect(self, *, ref, serial, transport, host='127.0.0.1', port=5037, visible=False, screen=False, navigate_profile=False, open_app=None, read_phone=False):
+        if read_phone:
+            visible, navigate_profile = True, True
         if open_app is not None and open_app not in PACKAGES:
             raise ValueError('unsupported_inventory_app')
         if host not in ('127.0.0.1', 'localhost') or type(port) is not int or port not in (5037, 5038):
@@ -115,7 +117,7 @@ class AndroidMetadataReader:
                 except (RuntimeError, OSError, subprocess.SubprocessError):
                     pass
         identity()
-        result = {'status': 'read', 'accounts': [], 'facts': None,
+        result = {'status': 'read', 'accounts': [], 'facts': None, 'reader_version': VERSION,
                   'parts': {'tiktok': {'status': 'not_read'}, 'x': {'status': 'not_read'}}}
         try:
             emails = google_accounts(query('dumpsys account'))
@@ -164,7 +166,7 @@ class AndroidMetadataReader:
             navigation_reason = 'profile_not_confirmed'
             menu_opened, taps, dismissed_offer = False, 0, False
             try:
-                for step in range(4):
+                for step in range(8 if read_phone else 4):
                     activity = query('dumpsys activity activities')
                     match = re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*? ([A-Za-z0-9_.]+)/', activity)
                     app = next((name for name, packages in PACKAGES.items() if match and match[1] in packages), None)
@@ -177,6 +179,14 @@ class AndroidMetadataReader:
                     start, end = raw.find('<?xml'), raw.rfind('</hierarchy>')
                     xml = raw[start:end+len('</hierarchy>')] if start >= 0 and end >= 0 else None
                     gate = screen_gate(' '.join(n.get('text', '') for n in ET.fromstring(xml).iter('node'))) if xml else None
+                    if read_phone and xml:
+                        from core.account_phone import blocked, xml_items, folded, INFO_LABELS, SETTINGS
+                        items, protected = xml_items(xml, PACKAGES[app])
+                        gate = 'authentication_required' if protected else blocked('\n'.join(i['text'] for i in items))
+                        if not gate and step < 5 and not visible_profile(xml,app) and any(folded(i['text']) in INFO_LABELS|SETTINGS for i in items[:4]):
+                            identity()
+                            query('input keyevent KEYCODE_BACK');time.sleep(.5)
+                            continue
                     if gate == 'subscription_offer' and app == 'x' and not dismissed_offer:
                         identity()
                         check = re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*? ([A-Za-z0-9_.]+)/', query('dumpsys activity activities'))
@@ -246,7 +256,61 @@ class AndroidMetadataReader:
                                                    'source': 'visible_own_profile_v1'})
             except Exception as exc:
                 result['parts']['visible_profile'] = {'status': 'failed', 'error_type': type(exc).__name__}
-        if screen and launch_ok:
+        if read_phone:
+            from core.account_phone import collect_phone
+            social = [a for a in result['accounts'] if a['app'] in PACKAGES]
+            if len(social) == 1 and navigation_ok:
+                account = social[0]
+                app = account['app']
+                def guarded_identity():
+                    identity()
+                    active = re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*? ([A-Za-z0-9_.]+)/', query('dumpsys activity activities'))
+                    if not active or active[1] not in PACKAGES[app]:
+                        raise ValueError('foreground_changed')
+                def phone_hierarchy():
+                    guarded_identity()
+                    raw = hierarchy()
+                    start, end = raw.find('<?xml'), raw.rfind('</hierarchy>')
+                    if start < 0 or end < 0:
+                        raise ValueError('phone_screen_unreadable')
+                    guarded_identity()
+                    return raw[start:end+len('</hierarchy>')]
+                def phone_capture():
+                    from core.screen_text import local_ocr
+                    guarded_identity()
+                    response = self.runner(base[:-1]+['exec-out','screencap','-p'],capture_output=True,timeout=15)
+                    if response.returncode:
+                        raise RuntimeError('screen_capture_failed')
+                    value = local_ocr(response.stdout)
+                    guarded_identity()
+                    return value
+                def phone_restore(handle):
+                    from core.profile_navigation import profile_target
+                    raw = phone_hierarchy()
+                    # Only invoke drawer navigation on the known X home screen.
+                    if app != 'x' or not any(label in raw.casefold() for label in ('show navigation drawer','mostrar panel de navegaci','mostrar men')):
+                        return False
+                    menu = False
+                    for step in range(3):
+                        if visible_profile(raw,app) == handle:
+                            return True
+                        target = profile_target(raw,app,menu_opened=menu)
+                        if target is None:
+                            return False
+                        guarded_identity()
+                        query('input tap '+str(target[0])+' '+str(target[1]))
+                        menu = True
+                        time.sleep(.5)
+                        raw = phone_hierarchy()
+                    return visible_profile(raw,app) == handle
+                result['phones'] = [collect_phone(app=app,handle=account['identifier'],packages=PACKAGES[app],
+                    query=query,hierarchy=phone_hierarchy,identity=guarded_identity,capture=phone_capture,owner=visible_profile,restore=phone_restore)]
+                phone = result['phones'][0]
+                result['parts']['account_phone'] = {'status':'read' if phone['state'] in ('full','masked','not_linked') else 'unverified',
+                    'reason':phone['reason'],'app':app,'state':phone['state'],'navigation':phone.get('navigation',[])}
+            else:
+                result['parts']['account_phone'] = {'status':'unverified','reason':'profile_not_confirmed'}
+        if screen and launch_ok and not read_phone:
             from core.screen_text import local_ocr, candidates
             try:
                 def foreground():
@@ -281,5 +345,7 @@ class AndroidMetadataReader:
                 result['parts']['screen_text'] = {'status': 'failed', 'error_type': type(exc).__name__}
         identity()
         if any(part['status'] == 'failed' for part in result['parts'].values()):
+            result['status'] = 'partial'
+        if read_phone and result['parts']['account_phone']['status'] != 'read':
             result['status'] = 'partial'
         return result

@@ -3,8 +3,9 @@
     const el=id=>document.getElementById(id);
     if (!el('device-report-panel')) return;
     let report=null, selectedRefs=null, busy=false;
-    const kindNames={email_shared:'Correo compartido en Android',profile_shared:'Perfil compartido',linked_email_shared:'Correo vinculado verificado',fingerprint_shared:'Configuracion tecnica similar'};
-    const levelNames={observed_presence:'Presencia observada. Registro social sin verificar',observed_profile:'Mismo perfil observado',verified_link:'Vinculo verificado',technical_similarity:'Similitud tecnica'};
+    const kindNames={email_shared:'Correo compartido en Android',profile_shared:'Perfil compartido',linked_email_shared:'Correo vinculado verificado',fingerprint_shared:'Configuracion tecnica similar',phone_shared:'Telefono compartido'};
+    const levelNames={observed_presence:'Presencia observada. Registro social sin verificar',observed_profile:'Mismo perfil observado',verified_link:'Vinculo verificado',technical_similarity:'Similitud tecnica',observed_phone:'Numero completo observado en ajustes'};
+    const phoneStates={full:'Completo observado',masked:'Parcial / oculto',not_linked:'Sin telefono indicado',blocked:'Lectura bloqueada',unverified:'Sin verificar'};
     const make=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
     const date=v=>v?new Date(v).toLocaleString('es-GT'):'Sin lectura';
     function controls(value) {busy=value; for(const id of ['report-refresh','report-pdf','report-xlsx']) el(id).disabled=value || id!=='report-refresh'&&!report;}
@@ -17,6 +18,10 @@
             const name=make(pattern.test(a.profile_url||'')?'a':'span',a.identifier);
             if(name.tagName==='A'){name.href=a.profile_url;name.target='_blank';name.rel='noopener noreferrer';}
             cell.append(name,make('small',date(a.last_seen),'report-muted'));
+            const p=a.phone,obs=p?.observation;
+            cell.append(make('small','Telefono: '+(obs?(obs.value?obs.value+' / ':'')+phoneStates[obs.state]:'Sin leer'),obs?.state==='full'?'report-muted':'report-pending'));
+            if(p)cell.append(make('small',date(p.observed_at)+' / '+obs.source,'report-muted'));
+            if(a.previous_phone && ['blocked','unverified'].includes(obs?.state)){const prev=a.previous_phone;cell.append(make('small','Anterior: '+(prev.observation.value||phoneStates[prev.observation.state])+' / '+date(prev.observed_at),'report-muted'));}
         }
         const pending=device.pending[app];
         if(pending?.reason) cell.append(make('small','Ultimo intento: '+pending.reason,'report-pending'));
@@ -27,7 +32,7 @@
         const query=el('report-search').value.toLocaleLowerCase(), filter=el('report-filter').value;
         const accountFinding=new Set(report.findings.filter(f=>f.kind!=='fingerprint_shared').flatMap(f=>f.refs));
         const rows=report.devices.filter(d=>{
-            const text=[d.plate,d.name,...d.google.map(a=>a.identifier),...Object.values(d.social).flat().map(a=>a.identifier),...Object.values(d.facts)].join(' ').toLocaleLowerCase();
+            const text=[d.plate,d.name,...d.google.map(a=>a.identifier),...Object.values(d.social).flat().flatMap(a=>[a.identifier,a.phone?.observation?.value||'']),...Object.values(d.facts)].join(' ').toLocaleLowerCase();
             return (!query||text.includes(query))&&(!selectedRefs||selectedRefs.has(d.ref))&&
                 (filter==='all'||filter==='cross'&&accountFinding.has(d.ref)||filter==='unread'&&d.unread||filter==='stale'&&d.stale);
         });
@@ -55,7 +60,7 @@
     }
     function render() {
         const s=report.summary;
-        el('report-kpis').replaceChildren(...[['Placas',s.devices],['Con ficha tecnica',s.with_facts],['Correos compartidos',s.shared_email_groups],['Perfiles compartidos',s.shared_profile_groups],['Sin lectura',s.unread],['Lecturas antiguas',s.stale]].map(([label,value])=>{
+        el('report-kpis').replaceChildren(...[['Placas',s.devices],['Con ficha tecnica',s.with_facts],['Correos compartidos',s.shared_email_groups],['Perfiles compartidos',s.shared_profile_groups],['Telefonos leidos',s.phone_accounts||0],['Cruces de telefono',s.shared_phone_groups||0],['Sin lectura',s.unread],['Lecturas antiguas',s.stale]].map(([label,value])=>{
             const card=make('div',undefined,'report-kpi');card.append(make('strong',String(value)),make('span',label));return card;
         }));
         const names=new Map(report.devices.map(d=>[d.ref,d]));
@@ -83,5 +88,6 @@
     }
     el('report-refresh').onclick=refresh;el('report-search').oninput=showRows;el('report-filter').onchange=showRows;
     el('report-pdf').onclick=()=>download('pdf');el('report-xlsx').onclick=()=>download('xlsx');
+    document.addEventListener('device-metadata-updated',()=>{if(!busy)refresh();});
     refresh();
 })();

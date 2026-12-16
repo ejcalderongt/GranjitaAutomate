@@ -4,6 +4,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 import json
 import sqlite3
+from core.account_phone import phone_text
 
 FACTS = {'ro.product.manufacturer': 'Fabricante', 'ro.product.model': 'Modelo',
     'ro.product.device': 'Dispositivo', 'ro.product.cpu.abi': 'Arquitectura',
@@ -16,7 +17,7 @@ REASONS = {'terms_review_required': 'Revisar terminos', 'login_required': 'Inici
     'profile_not_confirmed': 'Perfil sin confirmar', 'human_verification_required': 'Verificacion humana',
     'live_information_prompt': 'Aviso LIVE', 'subscription_offer': 'Oferta de suscripcion',
     'app_not_installed': 'App no instalada'}
-METHOD = 'Un correo Google presente en Android no acredita el correo de registro de TikTok o X. Los perfiles son observaciones fechadas, no una lista exhaustiva de cuentas. Una huella de configuracion repetida indica similitud tecnica, no identidad fisica. No se consultan dispositivos al generar este informe.'
+METHOD = 'Un correo Google presente en Android no acredita el correo de registro de TikTok o X. Los perfiles son observaciones fechadas, no una lista exhaustiva de cuentas. Una huella de configuracion repetida indica similitud tecnica, no identidad fisica. Los telefonos ocultos no se reconstruyen ni se consideran cruces confirmados. No se consultan dispositivos al generar este informe.'
 
 
 def saved_data(path):
@@ -27,6 +28,8 @@ def saved_data(path):
         db.row_factory = sqlite3.Row
         db.execute('BEGIN')
         accounts = [dict(r) for r in db.execute('SELECT * FROM metadata_accounts ORDER BY last_seen DESC')]
+        has_phones = db.execute("SELECT 1 FROM sqlite_master WHERE name='metadata_phones'").fetchone()
+        phones = [dict(r) for r in db.execute('SELECT * FROM metadata_phones ORDER BY observed_at DESC,run_id DESC')] if has_phones else []
         facts = [dict(r) for r in db.execute('SELECT * FROM metadata_facts')]
         runs = [dict(r) for r in db.execute('''SELECT * FROM (
             SELECT *, ROW_NUMBER() OVER(PARTITION BY device_ref ORDER BY read_at DESC,id) AS rn
@@ -36,7 +39,9 @@ def saved_data(path):
     for r in runs:
         payload = json.loads(r.pop('results_json'))
         r['parts'] = payload.get('parts', payload)
-    return {'accounts': accounts, 'facts': facts, 'runs': runs}
+    for row in phones:
+        row['observation'] = json.loads(row.pop('observation_json'))
+    return {'accounts': accounts, 'facts': facts, 'runs': runs, 'phones': phones}
 
 
 def build_report(data, roster, stamp=None):
@@ -50,7 +55,12 @@ def build_report(data, roster, stamp=None):
         ref = item['device_ref']
         rows.setdefault(ref, {'ref': ref, 'plate': '', 'name': 'Sin nombre guardado'})
     email_groups, profile_groups, fingerprint_groups, linked_groups = (defaultdict(set) for _ in range(4))
+    phone_groups = defaultdict(set)
     histories = []
+    for account in data['accounts']:
+        observations = [p for p in data.get('phones',[]) if p['device_ref']==account['device_ref'] and p['app']==account['app'] and p['identifier'].casefold()==account['identifier'].casefold()]
+        account['phone'] = observations[0] if observations else None
+        account['previous_phone'] = next((p for p in observations[1:] if p['observation']['state'] in ('full','masked','not_linked')),None)
     for ref, device in rows.items():
         accounts = sorted([a for a in data['accounts'] if a['device_ref'] == ref], key=lambda a: a['last_seen'], reverse=True)
         google = [a for a in accounts if a['app'] == 'google' and a.get('present', 1)]
@@ -64,6 +74,9 @@ def build_report(data, roster, stamp=None):
                 histories.append({**account, 'latest_observation': index == 0})
                 if index == 0:
                     profile_groups[app, account['identifier'].strip().casefold()].add(ref)
+                    phone = account.get('phone')
+                    if phone and phone['observation']['state']=='full' and phone['observation'].get('normalized'):
+                        phone_groups[phone['observation']['normalized']].add((ref,app,account['identifier'].casefold()))
                 if account.get('linked_email') and account.get('link_state') == 'verified':
                     linked_groups[account['linked_email'].strip().casefold()].add((ref, app, account['identifier'].casefold()))
             for run in data['runs']:
@@ -112,6 +125,10 @@ def build_report(data, roster, stamp=None):
         if len({(app, handle) for ref, app, handle in values}) > 1:
             add('linked_email_shared', email, {r[0] for r in values},
                 'Correo vinculado verificado de varias cuentas sociales; revisar las fuentes de vinculacion.', 'verified_link', min_refs=1)
+    for number, values in sorted(phone_groups.items()):
+        if len({(app,handle) for ref,app,handle in values}) > 1:
+            add('phone_shared',number,{r[0] for r in values},
+                'Numero completo con prefijo internacional observado en la informacion de varias cuentas. No acredita control actual del numero.', 'observed_phone',min_refs=1)
     for digest, refs in sorted(fingerprint_groups.items()):
         add('fingerprint_shared', digest, refs,
             'Misma huella de configuracion observada. Compartir modelo, compilacion, idioma y zona horaria es habitual; no prueba que sean el mismo dispositivo.', 'technical_similarity')
@@ -125,6 +142,8 @@ def build_report(data, roster, stamp=None):
             'tiktok_devices': sum(bool(d['social']['tiktok']) for d in devices),
             'x_devices': sum(bool(d['social']['x']) for d in devices), 'attention_devices': len(attention),
             'shared_email_groups': sum(f['kind']=='email_shared' for f in findings),
+            'phone_accounts':sum(bool(a.get('phone')) and a['phone']['observation']['state'] in ('full','masked','not_linked') for a in histories if a['latest_observation']),
+            'shared_phone_groups':sum(f['kind']=='phone_shared' for f in findings),
             'shared_profile_groups': sum(f['kind']=='profile_shared' for f in findings)}}
 
 
@@ -133,7 +152,7 @@ def workbook_tables(report):
     def handles(d, app): return '\n'.join(a['identifier'] for a in d['social'][app]) or 'Sin verificar'
     inventory = [['Placa', 'Nombre', 'Google en Android', 'TikTok observado', 'X observado', 'Modelo', 'Android', 'Ultima observacion (UTC)', 'Cruces', 'Estado de datos']]
     facts = [['Placa', 'Nombre']+list(FACTS.values())+['Observado (UTC)']]
-    accounts = [['Placa', 'Nombre', 'App', 'Identificador', 'URL', 'Fuente', 'Primera observacion (UTC)', 'Ultima verificacion (UTC)', 'Ultimo perfil observado', 'Correo vinculado', 'Vinculo']]
+    accounts = [['Placa', 'Nombre', 'App', 'Identificador', 'URL', 'Fuente', 'Primera observacion (UTC)', 'Ultima verificacion (UTC)', 'Ultimo perfil observado', 'Correo vinculado', 'Vinculo', 'Telefono observado', 'Observacion telefono (UTC)', 'Fuente telefono', 'Lectura anterior de telefono', 'Estado telefono', 'Telefono internacional normalizado']]
     by_ref = {d['ref']: d for d in rows}
     for d in rows:
         inventory.append([d['plate'], d['name'], '\n'.join(a['identifier'] for a in d['google']), handles(d,'tiktok'), handles(d,'x'),
@@ -141,11 +160,14 @@ def workbook_tables(report):
             'Sin lectura' if d['unread'] else 'Lectura antigua' if d['stale'] else 'Datos guardados'])
         facts.append([d['plate'],d['name']]+[d['facts'].get(k,'') for k in FACTS]+[d['fact_at']])
         for a in d['google']:
-            accounts.append([d['plate'],d['name'],'Google',a['identifier'],'',a['source'],a['first_seen'],a['last_seen'],'Cuenta presente en Android','','No acredita registro social'])
+            accounts.append([d['plate'],d['name'],'Google',a['identifier'],'',a['source'],a['first_seen'],a['last_seen'],'Cuenta presente en Android','','No acredita registro social','','','','','',''])
     for a in report['account_history']:
         d = by_ref[a['device_ref']]
         accounts.append([d['plate'],d['name'],a['app'],a['identifier'],a.get('profile_url'),a['source'],a['first_seen'],a['last_seen'],
-            'Si' if a['latest_observation'] else 'Historico',a.get('linked_email') or 'Sin verificar',a.get('link_state') or 'unverified'])
+            'Si' if a['latest_observation'] else 'Historico',a.get('linked_email') or 'Sin verificar',a.get('link_state') or 'unverified',phone_text(a.get('phone')), (a.get('phone') or {}).get('observed_at'),
+            ((a.get('phone') or {}).get('observation') or {}).get('source',''), phone_text(a['previous_phone'])+' / '+a['previous_phone']['observed_at']+' / '+a['previous_phone']['observation']['source'] if a.get('previous_phone') else '',
+            ((a.get('phone') or {}).get('observation') or {}).get('state','not_read'),
+            ((a.get('phone') or {}).get('observation') or {}).get('normalized')])
     cross = [['ID','Tipo','Coincidencia','Placas','Nivel de evidencia','Interpretacion']]
     for f in report['findings']:
         cross.append([f['id'],f['kind'],f['value'],', '.join(by_ref[r]['plate'] or r for r in f['refs']),f['level'],f['explanation']])

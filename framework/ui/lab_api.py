@@ -81,6 +81,8 @@ class MetadataReadRequest(BaseModel):
     include_visible_profile: StrictBool = False
     extract_screen_text: StrictBool = False
     navigate_own_profile: StrictBool = False
+    read_account_phone: StrictBool = False
+    phone_app: Literal['tiktok', 'x'] | None = None
 
 
 class ConsumoQARequest(BaseModel):
@@ -360,6 +362,8 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     async def read_metadata(ref: str, body: MetadataReadRequest, request: Request):
         if request.headers.get('X-Lab-Action') != 'device-metadata':
             raise HTTPException(403)
+        if body.phone_app and not body.read_account_phone:
+            raise HTTPException(400, 'Selecciona lectura de telefono para abrir la app.')
         if not re.fullmatch('[a-f0-9]{16}', ref) or device_health is None:
             raise HTTPException(404, 'Placa desconocida.')
         if metadata_read_lock.locked():
@@ -395,7 +399,8 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
                 result = await asyncio.to_thread(reader.collect, ref=ref, serial=serial,
                     transport=record['transporte'], host=record.get('adb_host', '127.0.0.1'),
                     port=int(record['adb_port']), visible=body.include_visible_profile or body.navigate_own_profile,
-                    screen=body.extract_screen_text or body.navigate_own_profile, navigate_profile=body.navigate_own_profile)
+                    screen=body.extract_screen_text or body.navigate_own_profile, navigate_profile=body.navigate_own_profile,
+                    read_phone=body.read_account_phone, open_app=body.phone_app if body.read_account_phone else None)
                 await asyncio.to_thread(metadata_store.save, ref, result)
                 data = await asyncio.to_thread(metadata_store.read, ref)
                 return JSONResponse(data, headers={'Cache-Control': 'no-store'})

@@ -222,3 +222,8 @@ unverified OCR candidates, timestamps, reasons and profiles shared across plates
 It includes the unavailable device with no new read. Account strings beginning
 with Excel formula prefixes are escaped. These files, all batch reports and the
 database remain excluded from Git and need private backup.
+
+## Account phone reader (2026-12-16)
+
+See [DEVICE_REPORT.md](DEVICE_REPORT.md) for explicit account-settings phone
+reading, schema v3, attribution checks, masked data and PDF/Excel integration.

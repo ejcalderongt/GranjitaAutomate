@@ -201,3 +201,6 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 - [ ] Privately back up new evidence and restore GitHub write access for source backup.
 
 - [ ] Pilot account-settings phone extraction on one selected device; validate TikTok and X routes, masked/full visibility and attribution before fleet rollout. See framework/docs/DEVICE_REPORT.md.
+
+- [x] Implement and validate account phone reader with full X / masked TikTok pilots and UI/PDF/Excel integration (654 tests).
+- [ ] Run the explicit fleet phone census separately; resolve permission/auth prompts on affected devices and recheck the preserved VPN pilot without changing its configuration.

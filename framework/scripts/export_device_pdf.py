@@ -45,7 +45,7 @@ def render(report, output):
     story += [Spacer(1,18),Paragraph('Coincidencias y relaciones por verificar',styles['FleetH2'])]
     by_ref={d['ref']:d for d in report['devices']}
     labels={'email_shared':'Correo compartido en Android','profile_shared':'Perfil compartido',
-            'fingerprint_shared':'Configuracion tecnica similar','linked_email_shared':'Correo vinculado verificado'}
+            'fingerprint_shared':'Configuracion tecnica similar','linked_email_shared':'Correo vinculado verificado','phone_shared':'Telefono compartido'}
     cross=[['ID / tipo','Dato compartido','Placas','Interpretacion']]
     for f in report['findings']:
         cross.append([f['id']+' / '+labels[f['kind']],f['value'],', '.join(by_ref[r]['plate'] or r for r in f['refs']),f['explanation']])
@@ -53,7 +53,17 @@ def render(report, output):
     story += [table(cross,[width*.19,width*.25,width*.18,width*.38]),PageBreak(),Paragraph('Inventario de cuentas por placa',styles['FleetH2'])]
     inventory=[['Placa / nombre','Google presente en Android','Ultimo TikTok observado','Ultimo X observado','Cruces / datos']]
     for d in report['devices']:
-        social=lambda app:'\n'.join(a['identifier']+'\n'+str(a.get('profile_url') or '')+'\n'+date(a['last_seen']) for a in d['social'][app]) or 'Sin verificar'+('\n'+d['pending'].get(app,{}).get('reason',''))
+        def phone_label(a):
+            record=a.get('phone')
+            if not record:return 'Telefono: Sin leer'
+            observation=record['observation']
+            states={'full':'Completo observado','masked':'Parcial / oculto','blocked':'Lectura bloqueada','unverified':'Sin verificar','not_linked':'Sin telefono indicado'}
+            text='Telefono: '+str(observation.get('value') or '')+' / '+states.get(observation['state'],'Sin verificar')+'\n'+date(record['observed_at'])+' / '+observation['source']
+            previous=a.get('previous_phone')
+            if previous and observation['state'] in ('blocked','unverified'):
+                text+='\nAnterior: '+str(previous['observation'].get('value') or previous['observation']['state'])+' / '+date(previous['observed_at'])
+            return text
+        social=lambda app:'\n'.join(a['identifier']+'\n'+str(a.get('profile_url') or '')+'\n'+date(a['last_seen'])+'\n'+phone_label(a) for a in d['social'][app]) or 'Sin verificar'+('\n'+d['pending'].get(app,{}).get('reason',''))
         inventory.append([d['plate']+' / '+d['name'],'\n'.join(a['identifier'] for a in d['google']) or 'Sin verificar',
             social('tiktok'),social('x'),', '.join(d['findings'])+'\n'+('Sin lectura' if d['unread'] else 'Lectura antigua' if d['stale'] else 'Datos guardados')])
     story += [table(inventory,[width*.18,width*.23,width*.22,width*.22,width*.15]),PageBreak(),Paragraph('Ficha tecnica de todos los dispositivos',styles['FleetH2'])]

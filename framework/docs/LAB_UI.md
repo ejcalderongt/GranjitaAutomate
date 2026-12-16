@@ -263,3 +263,11 @@ raiz operativa, ejecutar:
 
 La prueba captura el comando del backend sin iniciar procesos ni tocar
 dispositivos. Los limites y las omisiones se prueban con datos temporales.
+
+## Account phone observations (2026-12-16)
+
+The saved device panel includes Leer telefono de la cuenta. Open TikTok
+or X first. This explicit action navigates read-only settings and returns to
+reconfirm the same own profile. Password/code prompts stay pending. Saved fleet
+reports show phone evidence and dates per account; PDF and Excel use the same
+snapshot. Generating or refreshing reports does not contact devices.

@@ -14,7 +14,7 @@ const summary = [
     ['Medida','Total al generar'], ['Placas',data.summary.devices], ['Con ficha tecnica',data.summary.with_facts],
     ['Registros Google en Android',data.summary.google_records], ['Con TikTok observado',data.summary.tiktok_devices],
     ['Con X observado',data.summary.x_devices], ['Grupos de correo compartido',data.summary.shared_email_groups],
-    ['Grupos de perfil compartido',data.summary.shared_profile_groups], ['Sin lecturas',data.summary.unread], ['Lecturas antiguas',data.summary.stale]
+    ['Grupos de perfil compartido',data.summary.shared_profile_groups], ['Telefonos leidos',data.summary.phone_accounts||0], ['Cruces de telefono',data.summary.shared_phone_groups||0], ['Sin lecturas',data.summary.unread], ['Lecturas antiguas',data.summary.stale]
 ];
 const tables = [['Resumen',summary],...data.tables];
 const safe = value => typeof value === 'string' && value.startsWith('=') ? "'"+value : value ?? null;
@@ -67,6 +67,7 @@ for (const [index,[name,rows]] of tables.entries()) {
         sheet.getRange('B19').values=[[data.method]];
         sheet.getRange('B19:F22').merge();
         sheet.getRange('B19:F22').format.wrapText=true;
+        sheet.getRange('B19:F22').format.verticalAlignment='center';
         sheet.getRange('B19:F22').format.font={name:'Helvetica Neue',size:10};
     }
 }

@@ -4,11 +4,13 @@
     const selector = el('metadata-device');
     if (!selector) return;
     let inventory = [], busy = false, initialized = false;
-    const appNames = {google: 'Google / Gmail', tiktok: 'TikTok', x: 'X', screen_text: 'Texto de pantalla', profile_navigation: 'Perfil propio', app_launch: 'Abrir app'};
+    const appNames = {google: 'Google / Gmail', tiktok: 'TikTok', x: 'X', screen_text: 'Texto de pantalla', account_phone: 'Telefono de cuenta', profile_navigation: 'Perfil propio', app_launch: 'Abrir app'};
     const reasons = {terms_review_required: 'Requiere revisar terminos en el dispositivo', human_verification_required: 'Requiere verificacion humana', login_required: 'Requiere iniciar sesion', subscription_offer: 'Oferta de suscripcion sin cerrar', app_not_installed: 'App no instalada', foreground_not_confirmed: 'No se confirmo la app abierta', profile_not_confirmed: 'Perfil propio sin confirmar'};
     const partText = part => (labels[part.status] || part.status) + (reasons[part.reason] ? ' - ' + reasons[part.reason] : '');
     reasons.permission_decision_required = 'Requiere decidir un permiso en el dispositivo';
     reasons.live_information_prompt = 'Aviso LIVE pendiente de cerrar';
+    Object.assign(reasons,{authentication_required:'Requiere contrasena o codigo',phone_field_observed:'Campo telefono observado',account_settings_not_found:'Informacion de cuenta no encontrada',phone_read_failed:'No se pudo leer el telefono',account_attribution_not_confirmed:'No se pudo confirmar la cuenta al regresar'});
+    const phoneStates={full:'Completo observado',masked:'Parcial / oculto',not_linked:'Sin telefono indicado',blocked:'Lectura bloqueada',unverified:'Sin verificar'};
     const labels = {read: 'Leido', partial: 'Parcial', failed: 'Fallo', not_read: 'Sin leer', unverified: 'Sin verificar'};
     const sources = {android_account_manager: 'Android', visible_own_profile_v1: 'Perfil propio visible'};
     const factNames = {'ro.product.manufacturer': 'Fabricante', 'ro.product.model': 'Modelo',
@@ -26,6 +28,8 @@
         el('metadata-read').disabled = busy || !available;
         el('metadata-screen-read').disabled = busy || !available;
         el('metadata-profile-read').disabled = busy || !available;
+        el('metadata-phone-read').disabled = busy || !available;
+        el('metadata-phone-app').disabled = busy;
         el('metadata-connection').textContent = !device ? '' : available
             ? 'ADB disponible para lectura. ' + (device.association === 'ASOCIADA' ? 'Placa asociada en Panda.' : 'Sin asociacion Panda; se comprobara la identidad fisica por ADB.')
             : 'Lectura no disponible: no hay una ruta ADB verificada. Comprueba que la placa este encendida y conectada; usa Reintentar ahora en el listado. Consultar guardado sigue disponible.';
@@ -68,7 +72,15 @@
             }
             const old = Date.now() - Date.parse(a.last_seen) > 86400000;
             const state = a.placeholder ? 'Sin verificar' : !a.present ? 'No presente en la ultima lectura' : a.app === 'google' ? 'Cuenta en Android' : 'Perfil observado';
-            tr.append(linkCell, cell(google), cell(a.linked_email || 'Sin verificar'),
+            const phoneCell=cell(a.app==='google'?'No aplica':'Sin leer');
+            const phones=(data.phones||[]).filter(p=>p.app===a.app && p.identifier.toLowerCase()===a.identifier.toLowerCase());
+            if(phones.length){
+                const last=phones[0], obs=last.observation;
+                phoneCell.textContent=(obs.value?obs.value+' - ':'')+phoneStates[obs.state]+' / '+date(last.observed_at)+' / '+obs.source+(reasons[obs.reason]?' / '+reasons[obs.reason]:'');
+                const previous=phones.slice(1).find(p=>['full','masked','not_linked'].includes(p.observation.state));
+                if(previous && ['blocked','unverified'].includes(obs.state)){const note=document.createElement('small');note.textContent='Anterior: '+(previous.observation.value||phoneStates[previous.observation.state])+' / '+date(previous.observed_at);phoneCell.append(note);}
+            }
+            tr.append(linkCell, cell(google), cell(a.linked_email || 'Sin verificar'), phoneCell,
                 cell(state + (old ? ' - lectura antigua' : '') + ' / ' + (sources[a.source] || a.source)), cell(date(a.last_seen)));
             return tr;
         });
@@ -104,18 +116,19 @@
         const latest = data.runs[0];
         el('metadata-status').textContent = latest ? 'Ultima lectura: ' + date(latest.read_at) + ' - ' + (labels[latest.status] || latest.status) + '. ' + Object.entries(latest.parts).map(([key, part]) => (key === 'fingerprint' ? 'Ficha tecnica' : appNames[key] || key) + ': ' + partText(part)).join(' / ') : 'Aun no se ha leido esta placa.';
     }
-    async function load(readDevice = false, screen = false, navigate = false) {
+    async function load(readDevice = false, screen = false, navigate = false, phone = false) {
         if (!selector.value || busy) return;
         busy = true; controls();
-        el('metadata-status').textContent = navigate ? 'Abriendo el perfil propio y convirtiendo su pantalla a texto...' : screen ? 'Convirtiendo la pantalla actual a texto con OCR local...' : readDevice ? 'Leyendo la placa seleccionada...' : 'Consultando la base de datos...';
+        el('metadata-status').textContent = phone ? 'Leyendo informacion de cuenta. Se detendra si requiere contrasena o codigo...' : navigate ? 'Abriendo el perfil propio y convirtiendo su pantalla a texto...' : screen ? 'Convirtiendo la pantalla actual a texto con OCR local...' : readDevice ? 'Leyendo la placa seleccionada...' : 'Consultando la base de datos...';
         try {
             const url = readDevice ? '/api/device-metadata/' + selector.value + '/read' : '/api/device-metadata?ref=' + selector.value;
             const options = readDevice ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Lab-Action': 'device-metadata'},
-                body: JSON.stringify({include_visible_profile: !screen && el('metadata-visible').checked, extract_screen_text: screen, navigate_own_profile: navigate})} : {};
-            const response = await fetch(url, {...options, signal: AbortSignal.timeout(navigate ? 300000 : screen ? 190000 : 130000)});
+                body: JSON.stringify({include_visible_profile: !screen && el('metadata-visible').checked, extract_screen_text: screen, navigate_own_profile: navigate, read_account_phone: phone, phone_app: phone ? el('metadata-phone-app').value || null : null})} : {};
+            const response = await fetch(url, {...options, signal: AbortSignal.timeout(phone ? 480000 : navigate ? 300000 : screen ? 190000 : 130000)});
             const data = await response.json();
             if (!response.ok) throw new Error(data.detail || 'No se pudo consultar la placa.');
             render(data);
+            if(phone)document.dispatchEvent(new CustomEvent('device-metadata-updated'));
             if (screen) {
                 const part = data.runs[0]?.parts.screen_text;
                 const nav = data.runs[0]?.parts.profile_navigation;
@@ -152,6 +165,7 @@
     el('metadata-load').addEventListener('click', () => load());
     el('metadata-read').addEventListener('click', () => load(true));
     el('metadata-screen-read').addEventListener('click', () => load(true, true));
+    el('metadata-phone-read').addEventListener('click', () => load(true, false, false, true));
     el('metadata-profile-read').addEventListener('click', () => load(true, true, true));
     controls();
 })();

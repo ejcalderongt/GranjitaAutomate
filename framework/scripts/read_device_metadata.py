@@ -1,4 +1,4 @@
-"""Explicit system metadata read. Does not open apps or operate social accounts."""
+"""Explicit device observations with optional read-only profile/settings navigation."""
 import argparse
 import hashlib
 import json
@@ -19,6 +19,8 @@ def main():
     parser.add_argument('--visible-profile', action='store_true', help='Read only a currently visible own profile')
     parser.add_argument('--screen-text', action='store_true', help='Local OCR of the currently visible supported app; do not save image')
     parser.add_argument('--own-profile', action='store_true', help='Navigate to own profile in the foreground social app and read text')
+    parser.add_argument('--account-phone', action='store_true', help='Read visible account phone through bounded settings navigation')
+    parser.add_argument('--app', choices=['tiktok','x'], help='Open this app before an explicit read')
     args = parser.parse_args()
     salt = dotenv_values(ROOT/'.env').get('PANDA_DEVICE_SALT')
     native = json.loads((ROOT/'config/native_dependencies.local.json').read_text())
@@ -36,7 +38,7 @@ def main():
                 raise ValueError('identity_mismatch')
             result = reader.collect(ref=row['ref'], serial=serial, transport=row['adb'],
                                     port=row['port'], visible=args.visible_profile or args.own_profile,
-                                    screen=args.screen_text or args.own_profile, navigate_profile=args.own_profile)
+                                    screen=args.screen_text or args.own_profile, navigate_profile=args.own_profile, read_phone=args.account_phone, open_app=args.app)
             store.save(row['ref'], result)
             print(json.dumps({'ref': row['ref'], 'status': result['status'], 'parts': result['parts']}), flush=True)
         except Exception as exc:
