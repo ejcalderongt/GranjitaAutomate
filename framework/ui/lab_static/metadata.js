@@ -72,16 +72,20 @@
             }
             const old = Date.now() - Date.parse(a.last_seen) > 86400000;
             const state = a.placeholder ? 'Sin verificar' : !a.present ? 'No presente en la ultima lectura' : a.app === 'google' ? 'Cuenta en Android' : 'Perfil observado';
-            const phoneCell=cell(a.app==='google'?'No aplica':'Sin leer');
+            const phoneCell=cell(a.app==='google'?'No aplica':'No fue posible leer tel\u00e9fono asociado');
+            if(a.app!=='google')phoneCell.className='report-failed';
             const phones=(data.phones||[]).filter(p=>p.app===a.app && p.identifier.toLowerCase()===a.identifier.toLowerCase());
             if(phones.length){
                 const last=phones[0], obs=last.observation;
-                phoneCell.textContent=(obs.value?obs.value+' - ':'')+phoneStates[obs.state]+' / '+date(last.observed_at)+' / '+obs.source+(reasons[obs.reason]?' / '+reasons[obs.reason]:'');
+                const phoneRead=['full','masked'].includes(obs.state) && obs.value;
+                phoneCell.className=phoneRead?'report-read':'report-failed';
+                phoneCell.textContent=(phoneRead?obs.value+' - '+phoneStates[obs.state]:'No fue posible leer tel\u00e9fono asociado')+' / '+date(last.observed_at)+' / '+obs.source+(reasons[obs.reason]?' / '+reasons[obs.reason]:'');
                 const previous=phones.slice(1).find(p=>['full','masked','not_linked'].includes(p.observation.state));
                 if(previous && ['blocked','unverified'].includes(obs.state)){const note=document.createElement('small');note.textContent='Anterior: '+(previous.observation.value||phoneStates[previous.observation.state])+' / '+date(previous.observed_at);phoneCell.append(note);}
             }
             tr.append(linkCell, cell(google), cell(a.linked_email || 'Sin verificar'), phoneCell,
                 cell(state + (old ? ' - lectura antigua' : '') + ' / ' + (sources[a.source] || a.source)), cell(date(a.last_seen)));
+            for(const idx of [2,3,4,5]){const td=tr.children[idx];if(td && td.textContent!=='No aplica')td.classList.add((idx===4?google!=='Sin verificar':!a.placeholder && !td.textContent.includes('Sin verificar'))?'report-read':'report-failed');}
             return tr;
         });
         el('metadata-accounts').replaceChildren(...rows);
@@ -91,6 +95,7 @@
         el('metadata-facts-date').textContent = fact ? 'Observado: ' + date(fact.observed_at) : 'Sin ficha tecnica guardada.';
         const facts = [];
         for (const [key, value] of Object.entries(fact?.facts || {})) {
+            if(['ro.build.fingerprint','observed_config_sha256','ro.product.device','ro.product.cpu.abi','ro.build.version.sdk'].includes(key))continue;
             const dt = document.createElement('dt'), dd = document.createElement('dd');
             dt.textContent = factNames[key] || key; dd.textContent = value; facts.push(dt, dd);
         }
@@ -106,7 +111,7 @@
                 title.textContent = 'Ver lo observado en esta lectura';
                 content.textContent = [
                     ...(run.observed_accounts || []).map(a => (appNames[a.app] || a.app) + ': ' + a.identifier),
-                    ...Object.entries(run.observed_facts || {}).map(([key, value]) => (factNames[key] || key) + ': ' + value)
+                    ...Object.entries(run.observed_facts || {}).filter(([key])=>!['ro.build.fingerprint','observed_config_sha256','ro.product.device','ro.product.cpu.abi','ro.build.version.sdk'].includes(key)).map(([key, value]) => (factNames[key] || key) + ': ' + value)
                 ].join('\n');
                 details.append(title, content); detail.append(details);
             }

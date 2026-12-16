@@ -17,6 +17,20 @@ def account(ref, app, identifier, stamp=STAMP, **extra):
 
 
 class DeviceReportTests(unittest.TestCase):
+    def test_presentation_hides_technical_digests_and_keeps_phone_missing_explicit(self):
+        from core.device_report import PHONE_UNREAD
+        ref='a'*16
+        data={'accounts':[account(ref,'x','@qa')],'facts':[{'device_ref':ref,'observed_at':STAMP,
+            'facts':{'ro.build.fingerprint':'private-build-sentinel','observed_config_sha256':'f'*64,'ro.product.model':'QA'}}],'runs':[]}
+        report=build_report(data,[],STAMP)
+        tables=dict(workbook_tables(report))
+        self.assertNotIn('private-build-sentinel',str(tables))
+        self.assertNotIn('f'*64,str(tables))
+        self.assertIn(PHONE_UNREAD,str(tables))
+        self.assertEqual(report['devices'][0]['facts']['ro.build.fingerprint'],'private-build-sentinel')
+        self.assertIn('Telefono TikTok',tables['Inventario'][0])
+        self.assertIn('Telefono X',tables['Inventario'][0])
+
     def test_shared_google_is_co_presence_not_verified_registration(self):
         data={'accounts':[account('a'*16,'google','Shared@example.com'),account('b'*16,'google','shared@example.com'),
             account('a'*16,'tiktok','@one'),account('b'*16,'tiktok','@two')], 'facts':[], 'runs':[]}

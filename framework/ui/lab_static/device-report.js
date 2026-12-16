@@ -12,14 +12,16 @@
     function profiles(device,app) {
         const cell=make('td');
         const values=device.social[app];
-        if (!values.length) cell.append(make('span','Sin verificar','report-muted'));
+        if (!values.length) cell.append(make('span','Cuenta sin verificar','report-failed'),make('small','No fue posible leer tel\u00e9fono asociado','report-failed'));
         for (const a of values) {
             const pattern=app==='x'?/^https:\/\/x\.com\/[A-Za-z0-9_]+$/:/^https:\/\/www\.tiktok\.com\/@[A-Za-z0-9._]+$/;
             const name=make(pattern.test(a.profile_url||'')?'a':'span',a.identifier);
             if(name.tagName==='A'){name.href=a.profile_url;name.target='_blank';name.rel='noopener noreferrer';}
+            name.className='report-read';
             cell.append(name,make('small',date(a.last_seen),'report-muted'));
             const p=a.phone,obs=p?.observation;
-            cell.append(make('small','Telefono: '+(obs?(obs.value?obs.value+' / ':'')+phoneStates[obs.state]:'Sin leer'),obs?.state==='full'?'report-muted':'report-pending'));
+            const phoneRead=obs && ['full','masked'].includes(obs.state) && obs.value;
+            cell.append(make('small',phoneRead?'Telefono: '+obs.value+(obs.state==='masked'?' - Parcial observado':''):'No fue posible leer tel\u00e9fono asociado',phoneRead?'report-read':'report-failed'));
             if(p)cell.append(make('small',date(p.observed_at)+' / '+obs.source,'report-muted'));
             if(a.previous_phone && ['blocked','unverified'].includes(obs?.state)){const prev=a.previous_phone;cell.append(make('small','Anterior: '+(prev.observation.value||phoneStates[prev.observation.state])+' / '+date(prev.observed_at),'report-muted'));}
         }
@@ -41,17 +43,11 @@
             const tr=make('tr');
             if(accountFinding.has(d.ref))tr.className='report-cross-row';
             const name=make('td');name.append(make('strong',(d.plate||'Sin placa')+' / '+d.name));tr.append(name);
-            const emails=make('td');for(const a of d.google)emails.append(make('span',a.identifier),make('small',date(a.last_seen),'report-muted'));
-            if(!d.google.length)emails.append(make('span','Sin verificar','report-muted'));
+            const emails=make('td');for(const a of d.google)emails.append(make('span',a.identifier,'report-read'),make('small',date(a.last_seen),'report-muted'));
+            if(!d.google.length)emails.append(make('span','Correo sin verificar','report-failed'));
             tr.append(emails,profiles(d,'tiktok'),profiles(d,'x'));
             tr.append(make('td',[d.facts['ro.product.manufacturer'],d.facts['ro.product.model'],d.facts['ro.build.version.release']?'Android '+d.facts['ro.build.version.release']:null].filter(Boolean).join('\n')||'Sin ficha'));
-            const fingerprint=make('td');
-            const hash=d.facts.observed_config_sha256;
-            fingerprint.append(make('code',hash?hash.slice(0,12)+'...':'Sin ficha'),make('small',date(d.fact_at),'report-muted'));
-            const details=make('details'),summary=make('summary','Ver todos los campos'),dl=make('dl');
-            for(const [key,label] of Object.entries(report.facts_labels))dl.append(make('dt',label),make('dd',d.facts[key]||'Sin dato'));
-            details.append(summary,dl);fingerprint.append(details);tr.append(fingerprint);
-            const status=make('td');for(const id of d.findings){const b=make('button',id,'secondary report-chip');b.type='button';b.onclick=()=>{el('report-finding-'+id)?.scrollIntoView({block:'center'});};status.append(b);}
+            const status=make('td');for(const id of d.findings.filter(id=>report.findings.some(f=>f.id===id && f.kind!=='fingerprint_shared'))){const b=make('button',id,'secondary report-chip');b.type='button';b.onclick=()=>{el('report-finding-'+id)?.scrollIntoView({block:'center'});};status.append(b);}
             status.append(make('small',d.unread?'Sin lectura':d.stale?'Lectura antigua (>24 h)':'Datos guardados',d.unread||d.stale?'report-pending':'report-muted'));
             tr.append(status);
             const action=make('td'),button=make('button','Ver ficha','secondary');button.type='button';button.onclick=()=>document.dispatchEvent(new CustomEvent('device-metadata-select',{detail:d.ref}));action.append(button);tr.append(action);
@@ -64,14 +60,14 @@
             const card=make('div',undefined,'report-kpi');card.append(make('strong',String(value)),make('span',label));return card;
         }));
         const names=new Map(report.devices.map(d=>[d.ref,d]));
-        el('report-findings').replaceChildren(...report.findings.map(f=>{
+        el('report-findings').replaceChildren(...report.findings.filter(f=>f.kind!=='fingerprint_shared').map(f=>{
             const card=make('article',undefined,'report-finding '+(f.kind==='fingerprint_shared'?'report-technical':''));card.id='report-finding-'+f.id;
-            card.append(make('h4',f.id+' - '+kindNames[f.kind]),make('p',f.value,'report-match-value'),make('p',levelNames[f.level],'report-evidence'),make('p',f.explanation));
+            card.append(make('h4',f.id+' - '+kindNames[f.kind]),make('p',f.value,'report-match-value report-read'),make('p',levelNames[f.level],'report-evidence'),make('p',f.explanation));
             const chips=make('div',undefined,'report-links');
             for(const ref of f.refs){const d=names.get(ref);const b=make('button',(d.plate||'?')+' / '+d.name,'secondary report-chip');b.type='button';b.onclick=()=>{selectedRefs=new Set([ref]);showRows();el('report-count').scrollIntoView({block:'start'});};chips.append(b);}
             const group=make('button','Comparar las '+f.refs.length+' placas','secondary');group.type='button';group.onclick=()=>{selectedRefs=new Set(f.refs);showRows();el('report-count').scrollIntoView({block:'start'});};card.append(chips,group);return card;
         }));
-        if(!report.findings.length)el('report-findings').append(make('p','Sin coincidencias en los datos disponibles. Revisa la cobertura de lecturas.'));
+        if(!report.findings.some(f=>f.kind!=='fingerprint_shared'))el('report-findings').append(make('p','Sin coincidencias en los datos disponibles. Revisa la cobertura de lecturas.'));
         showRows();
     }
     async function refresh(){

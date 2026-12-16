@@ -362,3 +362,7 @@ summary { padding: 8px 0; }
 #metadata-facts dd { margin: 0; overflow-wrap: anywhere; }
 #metadata-history pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 700px) { #metadata-facts { grid-template-columns: 1fr; } }
+
+/* Observed contact data; text labels also convey missing/partial states. */
+.report-read, .report-read:visited, .report-read a { color: #63d99a !important; }
+.report-failed { color: #ff8b8b !important; }

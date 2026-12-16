@@ -130,3 +130,28 @@ reads. Pending TikTok: twelve terms notices, four permission decisions, three
 profile confirmations, two settings reads, one authentication gate and one
 failed return attribution. One disconnected roster device was not attempted.
 No account, VPN or permission settings were changed.
+
+## Simplified contact presentation, 2026-12-16
+
+UI, PDF and Excel display observed email, account handles and phone values in
+green. Missing phone values show No fue posible leer telefono asociado in red
+(the rendered label includes the Spanish accent). Partial values remain marked
+Parcial observado. Green means observed data, not ownership or signup linkage.
+
+Configuration hashes, firmware build strings and technical-match findings are
+hidden from presentation/export only. SQLite and the analytical API retain the
+original facts. Excel has separate TikTok/X phone columns, readable wrapped
+contact cells, filters and a short Dispositivos sheet. PDF focuses on account
+crosses and contact inventory; the census report shrank from 14 to five pages.
+
+Validated PDF and two Excel downloads from the live app buttons. The repeated
+workbooks had identical values, 36 inventory rows, green/red fonts, wrapped
+phone cells and no technical digests. Exporting created no new metadata runs or
+phone observations. Independent PDF/Excel checks and workbook style checks
+passed; 658 hermetic tests passed. Private revised census files are under
+runs/phone-census-simple-report/.
+
+Actual app download copies are under runs/reporte-cuentas-simplificado/
+(inventario-cuentas.pdf and inventario-cuentas.xlsx). The app workbook has
+five sheets; the optional census command additionally includes Efectividad.
+Both expose the same saved contact inventory without re-reading devices.

@@ -207,3 +207,5 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 
 - [x] Execute phone census on 35 available plates; validate 93 saved attempts and export full fleet plus effectiveness (657 tests).
 - [ ] Resolve remaining terms, permission, login and attribution blockers before another explicit phone census; one disconnected plate remains unread. Review two shared complete-number groups in the private report.
+
+- [x] Simplify contact reports, hide technical values, apply green/red observed/missing states and verify repeatable PDF/Excel exports from the app (658 tests).

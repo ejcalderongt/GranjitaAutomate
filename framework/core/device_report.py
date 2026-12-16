@@ -17,7 +17,7 @@ REASONS = {'terms_review_required': 'Revisar terminos', 'login_required': 'Inici
     'profile_not_confirmed': 'Perfil sin confirmar', 'human_verification_required': 'Verificacion humana',
     'live_information_prompt': 'Aviso LIVE', 'subscription_offer': 'Oferta de suscripcion',
     'app_not_installed': 'App no instalada'}
-METHOD = 'Un correo Google presente en Android no acredita el correo de registro de TikTok o X. Los perfiles son observaciones fechadas, no una lista exhaustiva de cuentas. Una huella de configuracion repetida indica similitud tecnica, no identidad fisica. Los telefonos ocultos no se reconstruyen ni se consideran cruces confirmados. No se consultan dispositivos al generar este informe.'
+METHOD = 'Un correo Google presente en Android no acredita el correo de registro de TikTok o X. Los perfiles son observaciones fechadas, no una lista exhaustiva de cuentas. Los telefonos ocultos no se reconstruyen ni se consideran cruces confirmados. No se consultan dispositivos al generar este informe.'
 
 
 def saved_data(path):
@@ -147,31 +147,43 @@ def build_report(data, roster, stamp=None):
             'shared_profile_groups': sum(f['kind']=='profile_shared' for f in findings)}}
 
 
+PHONE_UNREAD = 'No fue posible leer tel\u00e9fono asociado'
+DISPLAY_FACTS = {k:v for k,v in FACTS.items() if k not in ('ro.build.fingerprint','observed_config_sha256','ro.product.device','ro.product.cpu.abi','ro.build.version.sdk')}
+
+
+def report_phone_text(record):
+    observation=(record or {}).get('observation',{})
+    if observation.get('state') not in ('full','masked') or not observation.get('value'):
+        return PHONE_UNREAD
+    return observation['value']+(' - Parcial observado' if observation['state']=='masked' else '')
+
+
 def workbook_tables(report):
     rows = report['devices']
     def handles(d, app): return '\n'.join(a['identifier'] for a in d['social'][app]) or 'Sin verificar'
-    inventory = [['Placa', 'Nombre', 'Google en Android', 'TikTok observado', 'X observado', 'Modelo', 'Android', 'Ultima observacion (UTC)', 'Cruces', 'Estado de datos']]
-    facts = [['Placa', 'Nombre']+list(FACTS.values())+['Observado (UTC)']]
+    inventory = [['Placa', 'Nombre', 'Google en Android', 'TikTok observado', 'Telefono TikTok', 'X observado', 'Telefono X', 'Modelo', 'Android', 'Ultima observacion (UTC)', 'Cruces', 'Estado de datos']]
+    facts = [['Placa', 'Nombre']+list(DISPLAY_FACTS.values())+['Observado (UTC)']]
     accounts = [['Placa', 'Nombre', 'App', 'Identificador', 'URL', 'Fuente', 'Primera observacion (UTC)', 'Ultima verificacion (UTC)', 'Ultimo perfil observado', 'Correo vinculado', 'Vinculo', 'Telefono observado', 'Observacion telefono (UTC)', 'Fuente telefono', 'Lectura anterior de telefono', 'Estado telefono', 'Telefono internacional normalizado']]
     by_ref = {d['ref']: d for d in rows}
     for d in rows:
-        inventory.append([d['plate'], d['name'], '\n'.join(a['identifier'] for a in d['google']), handles(d,'tiktok'), handles(d,'x'),
-            d['facts'].get('ro.product.model',''),d['facts'].get('ro.build.version.release',''),d['last_observed'], ', '.join(d['findings']),
+        inventory.append([d['plate'], d['name'], '\n'.join(a['identifier'] for a in d['google']) or 'Correo sin verificar', handles(d,'tiktok'), report_phone_text((d['social']['tiktok'] or [{}])[0].get('phone')), handles(d,'x'), report_phone_text((d['social']['x'] or [{}])[0].get('phone')),
+            d['facts'].get('ro.product.model',''),d['facts'].get('ro.build.version.release',''),d['last_observed'], ', '.join(i for i in d['findings'] if any(f['id']==i and f['kind']!='fingerprint_shared' for f in report['findings'])),
             'Sin lectura' if d['unread'] else 'Lectura antigua' if d['stale'] else 'Datos guardados'])
-        facts.append([d['plate'],d['name']]+[d['facts'].get(k,'') for k in FACTS]+[d['fact_at']])
+        facts.append([d['plate'],d['name']]+[d['facts'].get(k,'') for k in DISPLAY_FACTS]+[d['fact_at']])
         for a in d['google']:
             accounts.append([d['plate'],d['name'],'Google',a['identifier'],'',a['source'],a['first_seen'],a['last_seen'],'Cuenta presente en Android','','No acredita registro social','','','','','',''])
     for a in report['account_history']:
         d = by_ref[a['device_ref']]
         accounts.append([d['plate'],d['name'],a['app'],a['identifier'],a.get('profile_url'),a['source'],a['first_seen'],a['last_seen'],
-            'Si' if a['latest_observation'] else 'Historico',a.get('linked_email') or 'Sin verificar',a.get('link_state') or 'unverified',phone_text(a.get('phone')), (a.get('phone') or {}).get('observed_at'),
+            'Si' if a['latest_observation'] else 'Historico',a.get('linked_email') or 'Sin verificar',a.get('link_state') or 'unverified',report_phone_text(a.get('phone')), (a.get('phone') or {}).get('observed_at'),
             ((a.get('phone') or {}).get('observation') or {}).get('source',''), phone_text(a['previous_phone'])+' / '+a['previous_phone']['observed_at']+' / '+a['previous_phone']['observation']['source'] if a.get('previous_phone') else '',
             ((a.get('phone') or {}).get('observation') or {}).get('state','not_read'),
             ((a.get('phone') or {}).get('observation') or {}).get('normalized')])
     cross = [['ID','Tipo','Coincidencia','Placas','Nivel de evidencia','Interpretacion']]
     for f in report['findings']:
+        if f['kind']=='fingerprint_shared':continue
         cross.append([f['id'],f['kind'],f['value'],', '.join(by_ref[r]['plate'] or r for r in f['refs']),f['level'],f['explanation']])
-    tables=[('Inventario',inventory),('Cruces',cross),('Huellas',facts),('Cuentas',accounts)]
+    tables=[('Inventario',inventory),('Cruces',cross),('Dispositivos',facts),('Cuentas',accounts)]
     if report.get('collection_effectiveness'):
         collection=report['collection_effectiveness']
         metrics=[['App','Intentos por cuenta','Numero completo','Numero parcial de origen','Sin numero obtenido','Porcentaje con numero observado']]
