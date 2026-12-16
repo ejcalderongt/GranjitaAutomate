@@ -20,6 +20,26 @@
   background: var(--bg);
   color: var(--ink);
 }
+#device-report-panel .report-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:18px 0}
+#device-report-panel .report-kpi{background:var(--raised);padding:14px;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:4px}
+#device-report-panel .report-kpi strong{font-size:24px;color:#c5bcff}
+#device-report-panel .report-kpi span,#device-report-panel .report-muted{font-size:12px;color:#bdbdd1}
+#device-report-panel small,#device-report-panel td span{display:block;margin:4px 0}
+#device-report-panel td{vertical-align:top;white-space:pre-line;min-width:125px;overflow-wrap:anywhere}
+#device-report-panel td dl{min-width:250px;max-width:420px;white-space:normal}
+#device-report-panel dd{margin:0 0 10px;overflow-wrap:anywhere}
+#device-report-panel dt{font-weight:600;color:#c5bcff}
+#device-report-panel .report-cross-row{border-left:3px solid #c6a96c}
+#device-report-panel .report-pending{color:#eed092;font-size:12px}
+#device-report-panel .report-method{padding:12px 15px;border:1px solid var(--line);border-radius:9px;color:#d0cede}
+#device-report-panel .report-findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px}
+#device-report-panel .report-finding{padding:17px;border:1px solid #655780;border-radius:12px;background:var(--raised)}
+#device-report-panel .report-technical{border-color:var(--line)}
+#device-report-panel .report-evidence{color:#eed092;font-size:12px}
+#device-report-panel .report-match-value{font-weight:600;color:#d1c9ff;overflow-wrap:anywhere}
+#device-report-panel .report-links{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}
+#device-report-panel .report-chip{font-size:11px;padding:4px 7px;min-height:28px}
+#device-report-panel input,#device-report-panel select{max-width:100%;padding:9px;background:var(--input);color:inherit;border:1px solid var(--control-line);border-radius:7px}
 
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }

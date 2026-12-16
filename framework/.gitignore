@@ -14,6 +14,7 @@ data/
 tools/
 config/proxy_pool.json
 config/native_dependencies.local.json
+config/report_runtime.local.json
 config/adb_devices.local.json
 config/local_proxy.local.json
 config/web_accounts.json

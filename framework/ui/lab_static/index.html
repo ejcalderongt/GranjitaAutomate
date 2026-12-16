@@ -110,6 +110,18 @@
 
   <div id="dispositivos" class="step" hidden>
   <div class="operator-hero"><div><h1>Dispositivos</h1><p>Consulta la conexi&oacute;n, la direcci&oacute;n ADB y el inventario de cada placa.</p></div></div>
+  <section class="panel" id="device-report-panel" aria-labelledby="device-report-title">
+    <div class="panel-heading"><div><h2 id="device-report-title">Cuentas y huellas de toda la flota</h2><p>Compara datos guardados y revisa posibles cruces de cuentas.</p></div></div>
+    <div class="interaction-actions"><button id="report-refresh" type="button">Actualizar informe guardado</button><button id="report-pdf" class="secondary" type="button" disabled>Descargar PDF</button><button id="report-xlsx" class="secondary" type="button" disabled>Descargar Excel</button></div>
+    <p id="report-status" role="status">Cargando el informe guardado...</p>
+    <div id="report-kpis" class="report-kpis"></div>
+    <p class="report-method">Un correo Google en Android no acredita el correo de registro de TikTok o X. Las coincidencias t&eacute;cnicas no prueban que dos placas sean el mismo dispositivo.</p>
+    <div class="interaction-actions"><label>Buscar placa, correo o usuario <input id="report-search" type="search" placeholder="Nombre, correo, @usuario..."></label><label>Mostrar <select id="report-filter"><option value="all">Todas las placas</option><option value="cross">Con cruces de cuentas</option><option value="unread">Sin lectura</option><option value="stale">Lecturas antiguas</option></select></label></div>
+    <p id="report-count"></p>
+    <div class="table-wrap"><table><thead><tr><th>Placa / nombre</th><th>Google en Android</th><th>&Uacute;ltimo TikTok observado</th><th>&Uacute;ltimo X observado</th><th>Equipo / Android</th><th>Huella de configuraci&oacute;n</th><th>Cruces / datos</th><th>Ficha</th></tr></thead><tbody id="report-rows"></tbody></table></div>
+    <h3>Coincidencias observadas y relaciones por verificar</h3><div id="report-findings" class="report-findings"></div>
+    <p>Las descargas incluyen toda la flota del mismo corte guardado. Los filtros solo cambian esta vista.</p>
+  </section>
   <section class="panel" aria-labelledby="health-title">
     <h2 id="health-title">Conexión de placas</h2>
     <p id="health-summary" aria-live="polite">Esperando el inventario en vivo.</p>
@@ -389,5 +401,6 @@
 <script src="/static/app.js"></script>
 <script src="/static/interactions.js"></script>
 <script src="/static/metadata.js"></script>
+<script src="/static/device-report.js"></script>
 </body>
 </html>

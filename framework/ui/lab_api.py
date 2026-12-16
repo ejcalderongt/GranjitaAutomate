@@ -1,6 +1,8 @@
 """Loopback laboratory panel: sanitized evidence and synthetic checks only."""
 import asyncio
 from collections import deque
+from collections import OrderedDict
+from time import monotonic
 from contextlib import asynccontextmanager, closing
 from datetime import date, datetime
 from ipaddress import ip_address
@@ -25,6 +27,8 @@ from config.farm_preflight import load_synthetic_fixture, run_farm_preflight, wr
 from core.device_aliases import ALIAS_DB, read_aliases
 from core.device_metadata import MetadataStore
 from core.device_metadata_reader import AndroidMetadataReader
+from core.device_report import saved_data as saved_report_data, build_report
+from core.device_report_export import export_report
 from core.panda_lab_status import read_dashboard
 from scripts.auditoria_integrada import FRESH_SECONDS, network_readiness, proxy_status, telemetry_status
 from core.step_traces import recent as recent_traces, scroll_counts_for_day, trace_dir
@@ -164,6 +168,8 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
     console_drained.set()
     metadata_store = MetadataStore(root)
     metadata_read_lock = asyncio.Lock()
+    report_cache = OrderedDict()
+    report_export_lock = asyncio.Lock()
 
     def capture_console(stream, drained):
         in_traceback = False
@@ -316,6 +322,39 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
             raise HTTPException(422, 'Referencia de placa invalida.') from None
         except (OSError, sqlite3.Error):
             raise HTTPException(503, 'No se pudo leer el inventario guardado.') from None
+
+    @app.get('/api/device-report')
+    async def device_report():
+        try:
+            snapshot = await health()
+            names = device_panda_metadata(snapshot)
+            roster = [{**d, 'panda_name': names.get(d['id'], {}).get('panda_name')} for d in snapshot['devices']]
+            data = await asyncio.to_thread(saved_report_data, metadata_store.path)
+            report = await asyncio.to_thread(build_report, data, roster)
+            report['snapshot_id'] = uuid4().hex
+            report_cache[report['snapshot_id']] = (monotonic(), report)
+            while len(report_cache)>6:
+                report_cache.popitem(last=False)
+            return JSONResponse(report, headers={'Cache-Control':'no-store'})
+        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
+            raise HTTPException(503, 'No se pudo construir el informe guardado.') from None
+
+    @app.get('/api/device-report/{snapshot_id}/{kind}')
+    async def download_device_report(snapshot_id: str, kind: str):
+        if kind not in ('xlsx', 'pdf') or not re.fullmatch('[a-f0-9]{32}', snapshot_id):
+            raise HTTPException(404)
+        saved = report_cache.get(snapshot_id)
+        if not saved or monotonic()-saved[0]>3600:
+            raise HTTPException(410, 'El corte del informe ha caducado. Actualiza el informe y vuelve a descargar.')
+        async with report_export_lock:
+            try:
+                body = await asyncio.to_thread(export_report, root, saved[1], kind)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                raise HTTPException(503, 'La exportacion local no esta disponible. Revisa el motor de informes.') from None
+        mime = 'application/pdf' if kind=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        return Response(body, media_type=mime, headers={'Cache-Control':'no-store',
+            'Content-Disposition':'attachment; filename="informe-flota-'+snapshot_id[:8]+'.'+kind+'"',
+            'X-Content-Type-Options':'nosniff'})
 
     @app.post('/api/device-metadata/{ref}/read')
     async def read_metadata(ref: str, body: MetadataReadRequest, request: Request):
@@ -831,7 +870,7 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
 
     @app.get('/static/{name}')
     async def static(name: str):
-        if name not in ('app.js', 'interactions.js', 'metadata.js', 'style.css'):
+        if name not in ('app.js', 'interactions.js', 'metadata.js', 'device-report.js', 'style.css'):
             raise HTTPException(404)
         return FileResponse(Path(__file__).parent / 'lab_static' / name)
 

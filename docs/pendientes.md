@@ -199,3 +199,5 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 - [ ] Check the one absent device when accessible; keep it client-only unless explicitly selected.
 - [ ] Restore provider traffic only under separate operator authorization; no purchase was made.
 - [ ] Privately back up new evidence and restore GitHub write access for source backup.
+
+- [ ] Pilot account-settings phone extraction on one selected device; validate TikTok and X routes, masked/full visibility and attribution before fleet rollout. See framework/docs/DEVICE_REPORT.md.
