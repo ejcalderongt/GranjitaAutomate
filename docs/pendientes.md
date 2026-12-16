@@ -184,3 +184,11 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 - [ ] Validate TikTok navigation and profile capture on a selected live device.
 - [ ] Refine OCR candidates into additional independently verified fields; registration email remains unknown.
 - [ ] Restore GitHub write permission; source commits are retained locally.
+
+## 2026-12-16 - Fleet account inventory
+- [x] Read all 35 available devices, reconcile SQLite observations, and generate a private inventory CSV.
+- [ ] Review terms on 11 TikTok devices and permission prompts on 2; resume only the pending readings after operator decisions.
+- [ ] Restore X sessions on 4 devices; inspect foreground/profile blockers listed in the private CSV.
+- [ ] Confirm whether the X profile shared by two plates is intentional.
+- [ ] Read the absent device when available and privately back up SQLite and the CSV.
+- [ ] Restore GitHub write permission; local source commits remain preserved.

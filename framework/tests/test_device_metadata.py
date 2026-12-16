@@ -44,6 +44,22 @@ Account History:
             self.assertEqual(store.read()['accounts'], [])
             self.assertFalse(store.path.exists())
 
+    def test_new_tiktok_own_profile_requires_selected_tab_and_both_owner_controls(self):
+        package = 'com.zhiliaoapp.musically'
+        template = '<hierarchy><node package="'+package+'" text="@qa_user"/><node package="'+package+'" text="Perfil" selected="true"/><node package="'+package+'" content-desc="Men\u00fa del perfil" clickable="true"/>{extra}</hierarchy>'
+        self.assertIsNone(visible_profile(template.format(extra=''), 'tiktok'))
+        creation = '<node package="'+package+'" content-desc="Crear una Story" clickable="true"/>'
+        self.assertEqual(visible_profile(template.format(extra=creation), 'tiktok'), '@qa_user')
+        self.assertIsNone(visible_profile(template.format(extra=creation).replace('selected="true"', 'selected="false"'), 'tiktok'))
+
+    def test_x_repost_handles_do_not_replace_owner_header(self):
+        p = 'com.twitter.android'
+        xml = '<hierarchy><node package="'+p+'" text="Edit profile" clickable="true"/><node package="'+p+'" text="@qa_owner" bounds="[0,100][100,150]"/><node package="'+p+'" text="Posts" bounds="[0,500][100,550]"/><node package="'+p+'" text="@other_user" bounds="[0,700][100,750]"/></hierarchy>'
+        self.assertEqual(visible_profile(xml, 'x'), '@qa_owner')
+        ambiguous = xml.replace('</hierarchy>', '<node package="'+p+'" text="@bio_mention" bounds="[0,200][100,250]"/></hierarchy>')
+        self.assertIsNone(visible_profile(ambiguous, 'x'))
+        self.assertIsNone(visible_profile(xml.replace('Edit profile', 'Follow'), 'x'))
+
     def test_failed_refresh_preserves_last_known_accounts_and_no_email_inference(self):
         with tempfile.TemporaryDirectory() as folder:
             store = MetadataStore(folder)

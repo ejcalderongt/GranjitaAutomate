@@ -156,3 +156,69 @@ checked. The complete action was also invoked through the live panel: X own
 profile, structured handle and screen OCR all reported read, and 392 characters
 were saved and displayed as text. Reloading saved observations did not take a
 new screenshot. The owned schema-v1 database migrated with a private backup.
+
+## Explicit multi-device inventory
+
+scripts/inventory_device_accounts.py opens only requested installed TikTok/X
+apps, resolves an allowlisted launcher component, checks the actual foreground,
+and then requests own-profile navigation, structured reading and local OCR.
+The caller supplies a fresh private verified inventory; historical IP alone is
+insufficient because physical identity is checked for each app and around reads.
+Two workers maximum operate on distinct devices; apps on one device are serial.
+The operator should keep social workers idle during this explicit inventory.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/inventory_device_accounts.py --inventory runs/<private-inventory>.json --output runs/<private-results>.json --apps tiktok x --workers 2
+```
+
+The inventory array contains ref, adb, port and optional loopback host. Output is
+a private incremental JSON report of app outcomes and run IDs, without OCR text
+or account identifiers. SQLite contains the actual observations. Failed identity
+checks record only failed attempts and never attribute account data. Pending is
+distinct from verified and failed; no placeholder is promoted to an account.
+
+Startup animation can make UIAutomator temporarily unavailable. Hierarchy reads
+retry once with a compressed dump. A bounded TikTok OCR fallback locates only a
+unique Profile label in the lower right navigation area, using word rectangles
+returned by local Windows OCR. Terms, login, human verification and permission
+prompts stop navigation. Terms are not accepted and accounts are not signed in.
+If navigation cannot establish ownership, OCR text is still stored with context
+current_screen, and all candidates remain unverified. Only confirmed own profiles
+get context own_profile. The UI distinguishes these contexts and shows pending
+reasons in the account rows and read history.
+
+New TikTok layouts can replace Edit profile with an own-profile menu and Create
+a Story or Add short bio controls. The reader requires both owner controls, the
+selected Profile tab and a unique handle. X attribution uses the header above
+the Posts tab to exclude handles in reposts; multiple header handles remain
+ambiguous. A recognized X subscription offer can be closed with one Back action,
+without subscribing, before the usual maximum two navigation taps.
+
+## Fleet validation 2026-12-16
+
+The explicit inventory covered 35 currently available identity-verified devices;
+one absent device was excluded. All 35 have stored Google accounts and technical
+facts (36 Google account-device records); 33 have local OCR observations.
+X accounts were confirmed on 26 devices, including the previously validated
+pilot. TikTok accounts were confirmed on 16 devices with the new-layout reader.
+One confirmed X identifier appears on two devices; it is a shared profile, not
+two unique accounts. No device alias was changed to match its social account.
+
+Latest pending outcomes: X has 9 devices (4 require login, 2 did not confirm app
+foreground, 3 have an unconfirmed own profile). TikTok has 19 (11 require terms
+review, 2 require a permission decision, 3 did not confirm foreground and 3 have
+an unconfirmed profile). These outcomes are incomplete observations, not proof
+that an account is absent. Credentials, terms and permissions were not changed.
+
+Reconciliation verified every latest run ID, confirmed-account observation and
+successful OCR record; no inconsistencies were found. SQLite integrity_check
+returned ok. The final hermetic suite passed 631 tests; JavaScript syntax passed.
+The live panel was checked for both a confirmed TikTok profile and a pending
+terms screen, including its reason in the account table.
+
+Private review artifacts are under runs/: inventario-cuentas-2026-12-16.csv and
+inventario-cuentas-validacion-2026-12-16.json. CSV distinguishes confirmed values,
+unverified OCR candidates, timestamps, reasons and profiles shared across plates.
+It includes the unavailable device with no new read. Account strings beginning
+with Excel formula prefixes are escaped. These files, all batch reports and the
+database remain excluded from Git and need private backup.

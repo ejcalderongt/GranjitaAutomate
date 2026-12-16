@@ -4,7 +4,11 @@
     const selector = el('metadata-device');
     if (!selector) return;
     let inventory = [], busy = false, initialized = false;
-    const appNames = {google: 'Google / Gmail', tiktok: 'TikTok', x: 'X', screen_text: 'Texto de pantalla', profile_navigation: 'Perfil propio'};
+    const appNames = {google: 'Google / Gmail', tiktok: 'TikTok', x: 'X', screen_text: 'Texto de pantalla', profile_navigation: 'Perfil propio', app_launch: 'Abrir app'};
+    const reasons = {terms_review_required: 'Requiere revisar terminos en el dispositivo', human_verification_required: 'Requiere verificacion humana', login_required: 'Requiere iniciar sesion', subscription_offer: 'Oferta de suscripcion sin cerrar', app_not_installed: 'App no instalada', foreground_not_confirmed: 'No se confirmo la app abierta', profile_not_confirmed: 'Perfil propio sin confirmar'};
+    const partText = part => (labels[part.status] || part.status) + (reasons[part.reason] ? ' - ' + reasons[part.reason] : '');
+    reasons.permission_decision_required = 'Requiere decidir un permiso en el dispositivo';
+    reasons.live_information_prompt = 'Aviso LIVE pendiente de cerrar';
     const labels = {read: 'Leido', partial: 'Parcial', failed: 'Fallo', not_read: 'Sin leer', unverified: 'Sin verificar'};
     const sources = {android_account_manager: 'Android', visible_own_profile_v1: 'Perfil propio visible'};
     const factNames = {'ro.product.manufacturer': 'Fabricante', 'ro.product.model': 'Modelo',
@@ -31,7 +35,7 @@
     function render(data) {
         const screens = data.screens || [];
         const lastScreen = screens[0], observed = lastScreen?.observation;
-        el('metadata-screen-status').textContent = lastScreen ? date(lastScreen.observed_at) + ' - ' + observed.app + ' - OCR local (' + observed.language + '). Texto observado; candidatos sin verificar.' : 'Sin lecturas de pantalla guardadas. Esta accion se ejecuta solo al solicitarla.';
+        el('metadata-screen-status').textContent = lastScreen ? date(lastScreen.observed_at) + ' - ' + observed.app + ' - OCR local (' + observed.language + '). ' + (observed.context === 'own_profile' ? 'Perfil propio verificado. ' : 'Pantalla sin atribuir a una cuenta. ') + 'Candidatos OCR sin verificar.' : 'Sin lecturas de pantalla guardadas. Esta accion se ejecuta solo al solicitarla.';
         el('metadata-screen-text').textContent = observed?.text || '';
         el('metadata-screen-candidates').replaceChildren(...(observed?.candidates || []).map(candidate => {
             const li = document.createElement('li'); li.textContent = candidate.kind + ': ' + candidate.value + ' - Sin verificar'; return li;
@@ -45,8 +49,10 @@
         const google = data.accounts.filter(a => a.app === 'google' && a.present).map(a => a.identifier).join(', ') || 'Sin verificar';
         const shown = [...data.accounts];
         for (const app of ['tiktok', 'x']) {
+            const attempt = data.runs.find(run => run.parts.app_launch?.app === app || ['read', 'unverified', 'failed'].includes(run.parts[app]?.status));
+            const pendingReason = attempt && (attempt.parts.profile_navigation?.reason || attempt.parts.app_launch?.reason);
             if (!shown.some(a => a.app === app)) shown.push({device_ref: selector.value, app,
-                identifier: 'Sin verificar', present: true, source: 'Sin lectura de perfil', last_seen: null, placeholder: true});
+                identifier: 'Sin verificar', present: true, source: reasons[pendingReason] || (attempt ? 'Perfil sin confirmar' : 'Sin lectura de perfil'), last_seen: null, placeholder: true});
         }
         const rows = shown.map(a => {
             const tr = document.createElement('tr');
@@ -81,7 +87,7 @@
             const tr = document.createElement('tr');
             const detail = cell('');
             const summary = document.createElement('span');
-            summary.textContent = Object.entries(run.parts).map(([key, part]) => (appNames[key] || key) + ': ' + (labels[part.status] || part.status)).join(' / ');
+            summary.textContent = Object.entries(run.parts).map(([key, part]) => (appNames[key] || key) + ': ' + partText(part)).join(' / ');
             detail.append(summary);
             if (run.observed_accounts?.length || run.observed_facts) {
                 const details = document.createElement('details'), title = document.createElement('summary'), content = document.createElement('pre');
@@ -96,7 +102,7 @@
             return tr;
         }));
         const latest = data.runs[0];
-        el('metadata-status').textContent = latest ? 'Ultima lectura: ' + date(latest.read_at) + ' - ' + (labels[latest.status] || latest.status) + '. ' + Object.entries(latest.parts).map(([key, part]) => (key === 'fingerprint' ? 'Ficha tecnica' : appNames[key] || key) + ': ' + (labels[part.status] || part.status)).join(' / ') : 'Aun no se ha leido esta placa.';
+        el('metadata-status').textContent = latest ? 'Ultima lectura: ' + date(latest.read_at) + ' - ' + (labels[latest.status] || latest.status) + '. ' + Object.entries(latest.parts).map(([key, part]) => (key === 'fingerprint' ? 'Ficha tecnica' : appNames[key] || key) + ': ' + partText(part)).join(' / ') : 'Aun no se ha leido esta placa.';
     }
     async function load(readDevice = false, screen = false, navigate = false) {
         if (!selector.value || busy) return;
@@ -113,7 +119,7 @@
             if (screen) {
                 const part = data.runs[0]?.parts.screen_text;
                 const nav = data.runs[0]?.parts.profile_navigation;
-                if (navigate && nav?.status !== 'read') el('metadata-screen-status').textContent = 'No se pudo confirmar el perfil propio. Abre el perfil manualmente y usa Leer pantalla actual a texto. Se conserva el texto anterior.';
+                if (navigate && nav?.status !== 'read') el('metadata-screen-status').textContent = 'No se pudo confirmar el perfil propio. El texto disponible corresponde a una pantalla sin confirmar; sus candidatos no acreditan la cuenta. Abre el perfil y vuelve a leer.';
                 if (part?.reason === 'open_supported_app') el('metadata-screen-status').textContent = 'No se capturo la pantalla: abre TikTok, X o Gmail en la placa seleccionada y vuelve a leer. El texto anterior se conserva.';
                 else if (part?.status === 'failed') el('metadata-screen-status').textContent = 'No se pudo convertir la pantalla a texto. Se conserva el texto anterior. Revisa que la app este visible y vuelve a intentar.';
                 else if (part?.reason === 'no_text_detected') el('metadata-screen-status').textContent = 'La captura no produjo texto legible. Cambia a una pantalla con texto visible y vuelve a leer.';

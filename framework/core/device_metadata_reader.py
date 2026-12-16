@@ -43,15 +43,33 @@ def visible_profile(xml, app):
     root = ET.fromstring(xml)
     nodes = [node for node in root.iter() if node.get('package') in PACKAGES[app]]
     parents = {child: parent for parent in root.iter() for child in parent}
-    own_button = any(node.get('text', '').strip().casefold() in ('editar perfil', 'edit profile')
+    own_button = any(any(node.get(key, '').strip().casefold() in ('editar perfil', 'edit profile') for key in ('text', 'content-desc'))
                      and (node.get('clickable') == 'true' or node.get('class', '').endswith('Button')
                           or parents.get(node) is not None and parents[node].get('clickable') == 'true')
                      for node in nodes)
     handles = {node.get('text', '').strip() for node in nodes
                if re.fullmatch(r'@[A-Za-z0-9_]{1,15}' if app == 'x' else r'@[A-Za-z0-9._]{1,64}', node.get('text', '').strip())}
+    if app == 'x' and own_button:
+        # Reposts below the profile's Posts tab can contain other valid handles.
+        # Restrict attribution to the header, keeping multiple header handles ambiguous.
+        def top(node):
+            match = re.fullmatch(r'\[\d+,(\d+)\]\[\d+,\d+\]', node.get('bounds', ''))
+            return int(match[1]) if match else None
+        boundaries = [top(n) for n in nodes if any(n.get(k, '').strip().casefold() in
+            ('posts', 'publicaciones') for k in ('text', 'content-desc')) and top(n) is not None]
+        if boundaries:
+            boundary = min(boundaries)
+            handles = {n.get('text', '').strip() for n in nodes if top(n) is not None and top(n) < boundary
+                and re.fullmatch(r'@[A-Za-z0-9_]{1,15}', n.get('text', '').strip())}
     selected = any((node.get('text', '').casefold() in ('perfil', 'profile')
                     or node.get('content-desc', '').casefold() in ('perfil', 'profile'))
                    and (node.get('selected') == 'true' or node.get('checked') == 'true') for node in nodes)
+    if app == 'tiktok' and selected:
+        own_menu = any(n.get('clickable') == 'true' and n.get('content-desc', '').casefold() in
+            ('men\u00fa del perfil', 'profile menu') for n in nodes)
+        own_creation = any(n.get('clickable') == 'true' and n.get('content-desc', '').casefold() in
+            ('crear una story', 'create a story', 'a\u00f1adir descripci\u00f3n corta', 'add short bio') for n in nodes)
+        own_button = own_button or (own_menu and own_creation)
     if own_button and len(handles) == 1 and (app == 'x' or selected):
         return next(iter(handles))
     return None
@@ -61,7 +79,9 @@ class AndroidMetadataReader:
     def __init__(self, adb_path, salt, runner=subprocess.run):
         self.adb, self.salt, self.runner = str(adb_path), salt, runner
 
-    def collect(self, *, ref, serial, transport, host='127.0.0.1', port=5037, visible=False, screen=False, navigate_profile=False):
+    def collect(self, *, ref, serial, transport, host='127.0.0.1', port=5037, visible=False, screen=False, navigate_profile=False, open_app=None):
+        if open_app is not None and open_app not in PACKAGES:
+            raise ValueError('unsupported_inventory_app')
         if host not in ('127.0.0.1', 'localhost') or type(port) is not int or port not in (5037, 5038):
             raise ValueError('unsupported_adb_server')
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}', transport) or not self.salt:
@@ -81,8 +101,14 @@ class AndroidMetadataReader:
             # Use a unique temporary hierarchy, read it, then always remove it.
             path = '/data/local/tmp/agx_metadata_'+uuid4().hex+'.xml'
             try:
-                query('uiautomator dump '+path, timeout=20)
-                return query('cat '+path)
+                for attempt in range(2):
+                    try:
+                        query('uiautomator dump '+('--compressed ' if attempt else '')+path, timeout=20)
+                        return query('cat '+path)
+                    except (RuntimeError, subprocess.TimeoutExpired):
+                        if attempt:
+                            raise
+                        time.sleep(1)
             finally:
                 try:
                     query('rm -f '+path)
@@ -110,27 +136,77 @@ class AndroidMetadataReader:
         except Exception as exc:
             result['facts'] = None
             result['parts']['fingerprint'] = {'status': 'failed', 'error_type': type(exc).__name__}
-        navigation_ok = not navigate_profile
-        if navigate_profile:
-            from core.profile_navigation import profile_target
+        launch_ok = True
+        if open_app:
+            launch_ok = False
             try:
-                for step in range(3):
+                for package in PACKAGES[open_app]:
+                    resolved = query('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER '+package)
+                    components = [line.strip() for line in resolved.splitlines()
+                        if re.fullmatch(re.escape(package)+r'/[A-Za-z0-9_.$]+', line.strip())]
+                    if len(components) != 1:
+                        continue
+                    identity()
+                    query('am start -W -n '+components[0], timeout=20)
+                    activity = query('dumpsys activity activities')
+                    current = re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*? ([A-Za-z0-9_.]+)/', activity)
+                    launch_ok = bool(current and current[1] == package)
+                    result['parts']['app_launch'] = {'status': 'read' if launch_ok else 'unverified',
+                        'reason': 'app_opened' if launch_ok else 'foreground_not_confirmed', 'app': open_app}
+                    break
+                else:
+                    result['parts']['app_launch'] = {'status': 'unverified', 'reason': 'app_not_installed', 'app': open_app}
+            except Exception as exc:
+                result['parts']['app_launch'] = {'status': 'failed', 'error_type': type(exc).__name__, 'app': open_app}
+        navigation_ok = not navigate_profile and launch_ok
+        if navigate_profile and launch_ok:
+            from core.profile_navigation import profile_target, ocr_profile_target, screen_gate
+            navigation_reason = 'profile_not_confirmed'
+            menu_opened, taps, dismissed_offer = False, 0, False
+            try:
+                for step in range(4):
                     activity = query('dumpsys activity activities')
                     match = re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*? ([A-Za-z0-9_.]+)/', activity)
                     app = next((name for name, packages in PACKAGES.items() if match and match[1] in packages), None)
                     if not app:
                         break
-                    raw = hierarchy()
+                    try:
+                        raw = hierarchy()
+                    except (RuntimeError, subprocess.TimeoutExpired):
+                        raw = ''
                     start, end = raw.find('<?xml'), raw.rfind('</hierarchy>')
-                    if start < 0 or end < 0:
+                    xml = raw[start:end+len('</hierarchy>')] if start >= 0 and end >= 0 else None
+                    gate = screen_gate(' '.join(n.get('text', '') for n in ET.fromstring(xml).iter('node'))) if xml else None
+                    if gate == 'subscription_offer' and app == 'x' and not dismissed_offer:
+                        identity()
+                        check = re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*? ([A-Za-z0-9_.]+)/', query('dumpsys activity activities'))
+                        if not check or check[1] != match[1]:
+                            raise ValueError('foreground_changed')
+                        query('input keyevent KEYCODE_BACK')
+                        dismissed_offer = True
+                        time.sleep(0.6)
+                        continue
+                    if gate:
+                        navigation_reason = gate
                         break
-                    xml = raw[start:end+len('</hierarchy>')]
-                    if visible_profile(xml, app):
+                    if xml and visible_profile(xml, app):
                         navigation_ok = True
                         break
-                    if step == 2:
+                    if taps >= 2:
                         break
-                    target = profile_target(xml, app, menu_opened=step > 0)
+                    target = profile_target(xml, app, menu_opened=menu_opened) if xml else None
+                    if target is None and app == 'tiktok':
+                        from core.screen_text import local_ocr
+                        capture = self.runner(base[:-1]+['exec-out', 'screencap', '-p'], capture_output=True,
+                            timeout=15, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                        if capture.returncode:
+                            raise RuntimeError('screen_capture_failed')
+                        observed = local_ocr(capture.stdout)
+                        gate = screen_gate(observed['text'])
+                        if gate:
+                            navigation_reason = gate
+                            break
+                        target = ocr_profile_target(observed)
                     if target is None:
                         break
                     identity()
@@ -140,9 +216,12 @@ class AndroidMetadataReader:
                     if not check or check[1] != match[1]:
                         raise ValueError('foreground_changed')
                     query('input tap '+str(target[0])+' '+str(target[1]))
+                    taps += 1
+                    if app == 'x':
+                        menu_opened = True
                     time.sleep(0.6)
                 result['parts']['profile_navigation'] = {'status': 'read' if navigation_ok else 'unverified',
-                    'reason': 'own_profile_verified' if navigation_ok else 'profile_not_confirmed'}
+                    'reason': 'own_profile_verified' if navigation_ok else navigation_reason}
             except Exception as exc:
                 result['parts']['profile_navigation'] = {'status': 'failed', 'error_type': type(exc).__name__}
         if visible and navigation_ok:
@@ -167,7 +246,7 @@ class AndroidMetadataReader:
                                                    'source': 'visible_own_profile_v1'})
             except Exception as exc:
                 result['parts']['visible_profile'] = {'status': 'failed', 'error_type': type(exc).__name__}
-        if screen and navigation_ok:
+        if screen and launch_ok:
             from core.screen_text import local_ocr, candidates
             try:
                 def foreground():
@@ -188,7 +267,12 @@ class AndroidMetadataReader:
                     if foreground() != package:
                         raise ValueError('foreground_changed')
                     text = recognized['text']
+                    from core.profile_navigation import screen_gate
+                    gate = screen_gate(text)
+                    if gate and navigate_profile and not navigation_ok:
+                        result['parts']['profile_navigation'] = {'status': 'unverified', 'reason': gate}
                     result['screen'] = {'text': text, 'package': package, 'app': app,
+                        'context': 'own_profile' if navigate_profile and navigation_ok else 'current_screen',
                         'engine': 'windows_ocr', 'language': recognized.get('language'),
                         'state': 'unverified', 'confidence': None, 'candidates': candidates(text, app)}
                     result['parts']['screen_text'] = {'status': 'read' if text.strip() else 'unverified',

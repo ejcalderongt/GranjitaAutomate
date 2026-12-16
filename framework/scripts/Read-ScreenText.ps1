@@ -27,9 +27,13 @@ try {
     $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
     if (-not $engine) { throw 'ocr_language_unavailable' }
     $result = Await-Ocr $engine.RecognizeAsync($bitmap) ([Windows.Media.Ocr.OcrResult])
-    $payload = @{text = (($result.Lines | ForEach-Object Text) -join "`n"); language = $engine.RecognizerLanguage.LanguageTag}
+    $words = @($result.Lines | ForEach-Object { $_.Words } | ForEach-Object {
+        @{text=$_.Text; x=$_.BoundingRect.X; y=$_.BoundingRect.Y; width=$_.BoundingRect.Width; height=$_.BoundingRect.Height}
+    })
+    $payload = @{text = (($result.Lines | ForEach-Object Text) -join "`n"); language = $engine.RecognizerLanguage.LanguageTag;
+        words=$words; image_width=$bitmap.PixelWidth; image_height=$bitmap.PixelHeight}
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-    [Console]::Out.Write(($payload | ConvertTo-Json -Compress))
+    [Console]::Out.Write(($payload | ConvertTo-Json -Compress -Depth 5))
 } catch {
     [Console]::Error.Write('local_ocr_failed')
     exit 1
