@@ -75,6 +75,8 @@ class DeviceVpnRequest(BaseModel):
 class MetadataReadRequest(BaseModel):
     model_config = {'extra': 'forbid'}
     include_visible_profile: StrictBool = False
+    extract_screen_text: StrictBool = False
+    navigate_own_profile: StrictBool = False
 
 
 class ConsumoQARequest(BaseModel):
@@ -353,7 +355,8 @@ def create_app(root=ROOT, checker=None, *, device_health=None):
                 reader = AndroidMetadataReader(native['adb_path'], salt)
                 result = await asyncio.to_thread(reader.collect, ref=ref, serial=serial,
                     transport=record['transporte'], host=record.get('adb_host', '127.0.0.1'),
-                    port=int(record['adb_port']), visible=body.include_visible_profile)
+                    port=int(record['adb_port']), visible=body.include_visible_profile or body.navigate_own_profile,
+                    screen=body.extract_screen_text or body.navigate_own_profile, navigate_profile=body.navigate_own_profile)
                 await asyncio.to_thread(metadata_store.save, ref, result)
                 data = await asyncio.to_thread(metadata_store.read, ref)
                 return JSONResponse(data, headers={'Cache-Control': 'no-store'})

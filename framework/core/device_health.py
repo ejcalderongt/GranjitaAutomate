@@ -46,7 +46,7 @@ class DeviceHealth:
             old = json.loads(self.path.read_text(encoding='ascii'))
             self.known = old.get('known', {})
             self.rows = {row['id']: {**row, 'connection': 'DESCONOCIDA',
-                                     'network': 'DESCONOCIDO', 'association': 'DESCONOCIDA'}
+                                     'network': 'DESCONOCIDO', 'association': 'DESCONOCIDA', 'metadata_readable': False}
                          for row in old['devices']}
         except (OSError, ValueError, KeyError, TypeError):
             pass

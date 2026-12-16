@@ -7,7 +7,7 @@ metadata query. Leer dispositivo ahora is an explicit read operation.
 
 ## Data and provenance
 
-Private storage: data/device_metadata.sqlite, schema user_version=1. This is
+Private storage: data/device_metadata.sqlite, schema user_version=2. This is
 an owned database, separate from historical inventory databases. Never commit it.
 Back up this database privately with SQLite backup before moving the installation.
 The installation's private PANDA_DEVICE_SALT must also survive a move: device
@@ -18,6 +18,8 @@ references are derived from the physical serial and that salt.
 - metadata_facts: latest allowlisted technical facts, observed_at and run_id.
 - metadata_runs: timestamped status, reader_version and structured observations.
   History retains the facts and accounts observed in each read.
+- metadata_screens: device_ref, observed_at, run_id and structured OCR observations.
+  No image is stored. Migration from v1 backs up the owned database first.
 
 Multiple Google accounts are supported. Android Google accounts are device
 context; they do not prove which email registered a TikTok or X account.
@@ -45,7 +47,9 @@ The optional visible-profile adapter never opens apps or switches accounts.
 It requires a foreground TikTok/X own-profile screen, an Edit profile control
 and a unique valid handle. TikTok also requires the selected Profile tab.
 Ambiguous screens and feed mentions do not create account records. The foreground
-is checked again after capture. XML is parsed without saving the raw hierarchy.
+is checked again after capture. XML uses a unique temporary Android file because
+some builds acknowledge /dev/tty without returning any XML. The reader removes
+that file in a finally block. XML is decoded as UTF-8 and never stored locally.
 
 Future modules should implement independent parts with explicit sources and
 verification timestamps. Preserve unknown values and distinguish observed facts,
@@ -76,7 +80,8 @@ From the framework root:
 The private inventory is an array of verified ref, adb and port values. Native
 ADB path comes from config/native_dependencies.local.json and the private salt
 from .env. Add --visible-profile only when an own profile is already visible.
-The CLI does not navigate social apps. Console output excludes account values.
+Without --own-profile the CLI does not navigate social apps. Console output
+excludes account values and OCR text.
 
 ## Validation and remaining scope
 
@@ -90,3 +95,64 @@ their own-profile screens are available. No signup-email relationship is inferre
 Useful next modules: compare technical facts between reads, track account
 changes, and add independently verified social registration emails. Any scheduled
 collection should be explicit and opt-in, not tied to UI status polling.
+
+## Explicit screen-to-text module (2026-12-14)
+
+Leer pantalla actual a texto sends extract_screen_text=true to the same explicit
+read endpoint. The CLI offers --screen-text. The current foreground must be a
+supported TikTok, X or Gmail package. No apps are opened and no account is changed.
+Physical identity and foreground package are checked around the read; a switch
+discards the observation. This does not prove the exact page stayed unchanged.
+
+Android PNG is captured using exec-out screencap -p and streamed in memory to
+Windows.Media.Ocr through scripts/Read-ScreenText.ps1. The local Windows OCR
+engine and es-MX recognizer were available on the operating host. No dependency
+was installed, no cloud service receives the image, and no image file is written.
+Other Windows hosts need an installed OCR language. Failures preserve older data.
+
+core/screen_text.py validates image dimensions/size and returns text and language.
+The database stores text, source app/package, engine, language, candidate handles,
+emails and explicit profile URLs. Candidates remain unverified and never update
+confirmed account records or linked_email. OCR does not supply a confidence
+score; confidence is null rather than an invented percentage. Exact spelling,
+ownership and signup email must be confirmed independently.
+
+The panel shows the latest stored text plus earlier reads, using textContent.
+GET requests and UI refreshes do not capture screens. Capturing is deliberate:
+select the correct plate, show the desired app screen and press the screen-text
+button. Private OCR text and backups are excluded from Git with the database.
+
+Validation: actual local OCR recognized a generated profile-text image. Six new
+hermetic tests cover candidate isolation, package switches, unsupported screens,
+schema-v1 migration, invalid images and email/handle separation; the complete
+suite initially passed 619 tests. The endpoint test verifies OCR request
+forwarding and persisted text. Real screen-to-text validation on 2026-12-16 read
+the X feed and then the own profile of an operator-selected device. The profile
+read produced 391 text characters, plus a separately verified structured X
+handle. The mention detected on the feed was not assigned as the account owner.
+
+## Optional own-profile navigation
+
+Ir a mi perfil y leer explicitly requests navigate_own_profile=true, which also
+enables structured profile reading and OCR. The CLI equivalent is --own-profile.
+The already-open foreground app must be TikTok or X. At most two taps are allowed,
+using unique enabled controls from the current XML hierarchy: TikTok Profile tab,
+or X navigation drawer and then Profile. English and Spanish labels are supported.
+Coordinates are derived from verified control bounds, not fixed screen positions.
+The reader rechecks physical identity and foreground package before each tap.
+An Edit profile control and a unique handle must confirm the resulting profile;
+otherwise capture stops and the panel requests manual navigation. No accounts
+are switched and no social actions are performed. Unknown layouts are not guessed.
+
+Navigation was verified on X in Spanish on 2026-12-16; TikTok navigation has fixture
+coverage and remains unverified in a live session. Screen text remains a candidate
+observation, while the structured own-profile adapter can establish its handle.
+The X variant Mostrar panel de navegacion and UTF-8 decoding were required on the
+tested Android build. Cached route availability is cleared at panel startup until
+a fresh inventory completes, matching the API's existing freshness requirement.
+
+Final verification 2026-12-16: 623 hermetic tests passed and JavaScript syntax
+checked. The complete action was also invoked through the live panel: X own
+profile, structured handle and screen OCR all reported read, and 392 characters
+were saved and displayed as text. Reloading saved observations did not take a
+new screenshot. The owned schema-v1 database migrated with a private backup.

@@ -118,9 +118,12 @@ Account History:
             # omits the plate. Historical transport alone is never enough.
             monitor.rows[ref] = {'association': 'PLACA_AUSENTE', 'connection': 'RECONECTANDO', 'metadata_readable': True}
             monitor.metadata_routes = {ref: {'transporte': '192.168.1.10:5555', 'adb_port': 5038}}
-            fallback = client.post('/api/device-metadata/'+ref+'/read', headers=headers, json={})
+            result['screen'] = {'text': 'QA @example', 'app': 'x', 'engine': 'windows_ocr', 'candidates': [], 'state': 'unverified'}
+            fallback = client.post('/api/device-metadata/'+ref+'/read', headers=headers, json={'extract_screen_text': True})
             self.assertEqual(fallback.status_code, 200)
             self.assertEqual(reader.return_value.collect.call_args.kwargs['transport'], '192.168.1.10:5555')
+            self.assertTrue(reader.return_value.collect.call_args.kwargs['screen'])
+            self.assertEqual(fallback.json()['screens'][0]['observation']['text'], 'QA @example')
             monitor.metadata_routes = {}
             self.assertEqual(client.post('/api/device-metadata/'+ref+'/read', headers=headers, json={}).status_code, 409)
             monitor.metadata_routes = {ref: {'transporte': '192.168.1.10:5555', 'adb_port': 5038}}

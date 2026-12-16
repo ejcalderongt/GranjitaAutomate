@@ -4,7 +4,7 @@
     const selector = el('metadata-device');
     if (!selector) return;
     let inventory = [], busy = false, initialized = false;
-    const appNames = {google: 'Google / Gmail', tiktok: 'TikTok', x: 'X'};
+    const appNames = {google: 'Google / Gmail', tiktok: 'TikTok', x: 'X', screen_text: 'Texto de pantalla', profile_navigation: 'Perfil propio'};
     const labels = {read: 'Leido', partial: 'Parcial', failed: 'Fallo', not_read: 'Sin leer', unverified: 'Sin verificar'};
     const sources = {android_account_manager: 'Android', visible_own_profile_v1: 'Perfil propio visible'};
     const factNames = {'ro.product.manufacturer': 'Fabricante', 'ro.product.model': 'Modelo',
@@ -20,6 +20,8 @@
         const device = inventory.find(d => d.id === selector.value);
         const available = device && (device.metadata_readable || (device.association === 'ASOCIADA' && device.connection === 'CONECTADA'));
         el('metadata-read').disabled = busy || !available;
+        el('metadata-screen-read').disabled = busy || !available;
+        el('metadata-profile-read').disabled = busy || !available;
         el('metadata-connection').textContent = !device ? '' : available
             ? 'ADB disponible para lectura. ' + (device.association === 'ASOCIADA' ? 'Placa asociada en Panda.' : 'Sin asociacion Panda; se comprobara la identidad fisica por ADB.')
             : 'Lectura no disponible: no hay una ruta ADB verificada. Comprueba que la placa este encendida y conectada; usa Reintentar ahora en el listado. Consultar guardado sigue disponible.';
@@ -27,6 +29,19 @@
         selector.disabled = busy;
     }
     function render(data) {
+        const screens = data.screens || [];
+        const lastScreen = screens[0], observed = lastScreen?.observation;
+        el('metadata-screen-status').textContent = lastScreen ? date(lastScreen.observed_at) + ' - ' + observed.app + ' - OCR local (' + observed.language + '). Texto observado; candidatos sin verificar.' : 'Sin lecturas de pantalla guardadas. Esta accion se ejecuta solo al solicitarla.';
+        el('metadata-screen-text').textContent = observed?.text || '';
+        el('metadata-screen-candidates').replaceChildren(...(observed?.candidates || []).map(candidate => {
+            const li = document.createElement('li'); li.textContent = candidate.kind + ': ' + candidate.value + ' - Sin verificar'; return li;
+        }));
+        el('metadata-screen-history').replaceChildren(...screens.slice(1).map(screen => {
+            const details = document.createElement('details'), summary = document.createElement('summary'), text = document.createElement('pre');
+            summary.textContent = date(screen.observed_at) + ' - ' + screen.observation.app;
+            text.textContent = screen.observation.text; text.style.whiteSpace = 'pre-wrap';
+            details.append(summary, text); return details;
+        }));
         const google = data.accounts.filter(a => a.app === 'google' && a.present).map(a => a.identifier).join(', ') || 'Sin verificar';
         const shown = [...data.accounts];
         for (const app of ['tiktok', 'x']) {
@@ -83,18 +98,26 @@
         const latest = data.runs[0];
         el('metadata-status').textContent = latest ? 'Ultima lectura: ' + date(latest.read_at) + ' - ' + (labels[latest.status] || latest.status) + '. ' + Object.entries(latest.parts).map(([key, part]) => (key === 'fingerprint' ? 'Ficha tecnica' : appNames[key] || key) + ': ' + (labels[part.status] || part.status)).join(' / ') : 'Aun no se ha leido esta placa.';
     }
-    async function load(readDevice = false) {
+    async function load(readDevice = false, screen = false, navigate = false) {
         if (!selector.value || busy) return;
         busy = true; controls();
-        el('metadata-status').textContent = readDevice ? 'Leyendo la placa seleccionada...' : 'Consultando la base de datos...';
+        el('metadata-status').textContent = navigate ? 'Abriendo el perfil propio y convirtiendo su pantalla a texto...' : screen ? 'Convirtiendo la pantalla actual a texto con OCR local...' : readDevice ? 'Leyendo la placa seleccionada...' : 'Consultando la base de datos...';
         try {
             const url = readDevice ? '/api/device-metadata/' + selector.value + '/read' : '/api/device-metadata?ref=' + selector.value;
             const options = readDevice ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Lab-Action': 'device-metadata'},
-                body: JSON.stringify({include_visible_profile: el('metadata-visible').checked})} : {};
-            const response = await fetch(url, {...options, signal: AbortSignal.timeout(130000)});
+                body: JSON.stringify({include_visible_profile: !screen && el('metadata-visible').checked, extract_screen_text: screen, navigate_own_profile: navigate})} : {};
+            const response = await fetch(url, {...options, signal: AbortSignal.timeout(navigate ? 300000 : screen ? 190000 : 130000)});
             const data = await response.json();
             if (!response.ok) throw new Error(data.detail || 'No se pudo consultar la placa.');
             render(data);
+            if (screen) {
+                const part = data.runs[0]?.parts.screen_text;
+                const nav = data.runs[0]?.parts.profile_navigation;
+                if (navigate && nav?.status !== 'read') el('metadata-screen-status').textContent = 'No se pudo confirmar el perfil propio. Abre el perfil manualmente y usa Leer pantalla actual a texto. Se conserva el texto anterior.';
+                if (part?.reason === 'open_supported_app') el('metadata-screen-status').textContent = 'No se capturo la pantalla: abre TikTok, X o Gmail en la placa seleccionada y vuelve a leer. El texto anterior se conserva.';
+                else if (part?.status === 'failed') el('metadata-screen-status').textContent = 'No se pudo convertir la pantalla a texto. Se conserva el texto anterior. Revisa que la app este visible y vuelve a intentar.';
+                else if (part?.reason === 'no_text_detected') el('metadata-screen-status').textContent = 'La captura no produjo texto legible. Cambia a una pantalla con texto visible y vuelve a leer.';
+            }
         } catch (error) {
             el('metadata-status').textContent = error.name === 'TimeoutError' ? 'La lectura excedio el tiempo disponible. Consulta lo guardado.' : error.message;
         } finally { busy = false; controls(); }
@@ -122,5 +145,7 @@
     selector.addEventListener('change', () => load());
     el('metadata-load').addEventListener('click', () => load());
     el('metadata-read').addEventListener('click', () => load(true));
+    el('metadata-screen-read').addEventListener('click', () => load(true, true));
+    el('metadata-profile-read').addEventListener('click', () => load(true, true, true));
     controls();
 })();

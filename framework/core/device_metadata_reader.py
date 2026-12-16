@@ -1,8 +1,10 @@
-"""Bounded, read-only Android adapters; no navigation, login or raw-dump storage."""
+"""Bounded Android observations with explicit own-profile navigation; no login."""
 import hashlib
 import json
 import re
 import subprocess
+import time
+from uuid import uuid4
 from defusedxml import ElementTree as ET
 
 VERSION = 1
@@ -59,14 +61,14 @@ class AndroidMetadataReader:
     def __init__(self, adb_path, salt, runner=subprocess.run):
         self.adb, self.salt, self.runner = str(adb_path), salt, runner
 
-    def collect(self, *, ref, serial, transport, host='127.0.0.1', port=5037, visible=False):
+    def collect(self, *, ref, serial, transport, host='127.0.0.1', port=5037, visible=False, screen=False, navigate_profile=False):
         if host not in ('127.0.0.1', 'localhost') or type(port) is not int or port not in (5037, 5038):
             raise ValueError('unsupported_adb_server')
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}', transport) or not self.salt:
             raise ValueError('invalid_target')
         base = [self.adb, '-H', host, '-P', str(port), '-s', transport, 'shell']
         def query(command, timeout=15):
-            response = self.runner(base+[command], capture_output=True, text=True, timeout=timeout)
+            response = self.runner(base+[command], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
             if response.returncode or len(response.stdout.encode()) > 2_000_000:
                 raise RuntimeError('device_query_failed')
             return response.stdout
@@ -74,6 +76,18 @@ class AndroidMetadataReader:
             observed = query('getprop ro.serialno').strip()
             if observed != serial or hashlib.sha256((observed+self.salt).encode()).hexdigest()[:16] != ref:
                 raise ValueError('identity_changed')
+        def hierarchy():
+            # Some Android builds acknowledge /dev/tty without returning XML.
+            # Use a unique temporary hierarchy, read it, then always remove it.
+            path = '/data/local/tmp/agx_metadata_'+uuid4().hex+'.xml'
+            try:
+                query('uiautomator dump '+path, timeout=20)
+                return query('cat '+path)
+            finally:
+                try:
+                    query('rm -f '+path)
+                except (RuntimeError, OSError, subprocess.SubprocessError):
+                    pass
         identity()
         result = {'status': 'read', 'accounts': [], 'facts': None,
                   'parts': {'tiktok': {'status': 'not_read'}, 'x': {'status': 'not_read'}}}
@@ -96,13 +110,48 @@ class AndroidMetadataReader:
         except Exception as exc:
             result['facts'] = None
             result['parts']['fingerprint'] = {'status': 'failed', 'error_type': type(exc).__name__}
-        if visible:
+        navigation_ok = not navigate_profile
+        if navigate_profile:
+            from core.profile_navigation import profile_target
+            try:
+                for step in range(3):
+                    activity = query('dumpsys activity activities')
+                    match = re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*? ([A-Za-z0-9_.]+)/', activity)
+                    app = next((name for name, packages in PACKAGES.items() if match and match[1] in packages), None)
+                    if not app:
+                        break
+                    raw = hierarchy()
+                    start, end = raw.find('<?xml'), raw.rfind('</hierarchy>')
+                    if start < 0 or end < 0:
+                        break
+                    xml = raw[start:end+len('</hierarchy>')]
+                    if visible_profile(xml, app):
+                        navigation_ok = True
+                        break
+                    if step == 2:
+                        break
+                    target = profile_target(xml, app, menu_opened=step > 0)
+                    if target is None:
+                        break
+                    identity()
+                    # Recheck foreground immediately before a bounded, known UI target.
+                    current = query('dumpsys activity activities')
+                    check = re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*? ([A-Za-z0-9_.]+)/', current)
+                    if not check or check[1] != match[1]:
+                        raise ValueError('foreground_changed')
+                    query('input tap '+str(target[0])+' '+str(target[1]))
+                    time.sleep(0.6)
+                result['parts']['profile_navigation'] = {'status': 'read' if navigation_ok else 'unverified',
+                    'reason': 'own_profile_verified' if navigation_ok else 'profile_not_confirmed'}
+            except Exception as exc:
+                result['parts']['profile_navigation'] = {'status': 'failed', 'error_type': type(exc).__name__}
+        if visible and navigation_ok:
             try:
                 activities = query('dumpsys activity activities')
                 match = re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*? ([A-Za-z0-9_.]+)/', activities)
                 app = next((app for app, packages in PACKAGES.items() if match and match[1] in packages), None)
                 if app:
-                    xml = query('uiautomator dump /dev/tty', timeout=20)
+                    xml = hierarchy()
                     start, end = xml.find('<?xml'), xml.rfind('</hierarchy>')
                     if start < 0 or end < 0:
                         raise ValueError('profile_unreadable')
@@ -118,6 +167,34 @@ class AndroidMetadataReader:
                                                    'source': 'visible_own_profile_v1'})
             except Exception as exc:
                 result['parts']['visible_profile'] = {'status': 'failed', 'error_type': type(exc).__name__}
+        if screen and navigation_ok:
+            from core.screen_text import local_ocr, candidates
+            try:
+                def foreground():
+                    match = re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*? ([A-Za-z0-9_.]+)/', query('dumpsys activity activities'))
+                    return match[1] if match else None
+                package = foreground()
+                app = next((name for name, packages in PACKAGES.items() if package in packages), None)
+                if package == 'com.google.android.gm':
+                    app = 'gmail'
+                if not app:
+                    result['parts']['screen_text'] = {'status': 'unverified', 'reason': 'open_supported_app'}
+                else:
+                    capture = self.runner(base[:-1]+['exec-out', 'screencap', '-p'], capture_output=True,
+                        timeout=15, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                    if capture.returncode:
+                        raise RuntimeError('screen_capture_failed')
+                    recognized = local_ocr(capture.stdout)
+                    if foreground() != package:
+                        raise ValueError('foreground_changed')
+                    text = recognized['text']
+                    result['screen'] = {'text': text, 'package': package, 'app': app,
+                        'engine': 'windows_ocr', 'language': recognized.get('language'),
+                        'state': 'unverified', 'confidence': None, 'candidates': candidates(text, app)}
+                    result['parts']['screen_text'] = {'status': 'read' if text.strip() else 'unverified',
+                        'characters': len(text), 'reason': 'candidates_only' if text.strip() else 'no_text_detected'}
+            except Exception as exc:
+                result['parts']['screen_text'] = {'status': 'failed', 'error_type': type(exc).__name__}
         identity()
         if any(part['status'] == 'failed' for part in result['parts'].values()):
             result['status'] = 'partial'

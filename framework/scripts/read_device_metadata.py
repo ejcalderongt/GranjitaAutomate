@@ -17,6 +17,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--inventory', type=Path, required=True, help='Private verified inventory: ref, adb, port')
     parser.add_argument('--visible-profile', action='store_true', help='Read only a currently visible own profile')
+    parser.add_argument('--screen-text', action='store_true', help='Local OCR of the currently visible supported app; do not save image')
+    parser.add_argument('--own-profile', action='store_true', help='Navigate to own profile in the foreground social app and read text')
     args = parser.parse_args()
     salt = dotenv_values(ROOT/'.env').get('PANDA_DEVICE_SALT')
     native = json.loads((ROOT/'config/native_dependencies.local.json').read_text())
@@ -33,7 +35,8 @@ def main():
             if not salt or hashlib.sha256((serial+salt).encode()).hexdigest()[:16] != row['ref']:
                 raise ValueError('identity_mismatch')
             result = reader.collect(ref=row['ref'], serial=serial, transport=row['adb'],
-                                    port=row['port'], visible=args.visible_profile)
+                                    port=row['port'], visible=args.visible_profile or args.own_profile,
+                                    screen=args.screen_text or args.own_profile, navigate_profile=args.own_profile)
             store.save(row['ref'], result)
             print(json.dumps({'ref': row['ref'], 'status': result['status'], 'parts': result['parts']}), flush=True)
         except Exception as exc:

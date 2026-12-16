@@ -134,13 +134,22 @@
       <label>Placa <select id="metadata-device" aria-label="Placa para consultar metadatos"></select></label>
       <button id="metadata-load" class="secondary" type="button">Consultar guardado</button>
       <button id="metadata-read" type="button">Leer dispositivo ahora</button>
+      <button id="metadata-screen-read" class="secondary" type="button">Leer pantalla actual a texto</button>
+      <button id="metadata-profile-read" class="secondary" type="button">Ir a mi perfil y leer</button>
     </div>
     <label><input type="checkbox" id="metadata-visible"> Incluir el perfil propio que est&eacute; visible en TikTok o X</label>
-    <p class="operator-empty">La lectura no abre perfiles ni cambia de cuenta. El Gmail del dispositivo no acredita el correo de registro de una red social.</p>
+    <p class="operator-empty">&laquo;Ir a mi perfil y leer&raquo; navega en la app social abierta. Las otras lecturas consultan la pantalla actual. El Gmail del dispositivo no acredita el correo de registro de una red social.</p>
     <p id="metadata-status" role="status">Selecciona una placa para consultar sus datos guardados.</p>
     <p id="metadata-connection" role="status"></p>
     <div class="table-wrap"><table><thead><tr><th>Placa</th><th>App</th><th>Correo / usuario</th><th>Perfil</th><th>Gmail del dispositivo</th><th>Correo vinculado</th><th>Estado / fuente</th><th>&Uacute;ltima verificaci&oacute;n</th></tr></thead><tbody id="metadata-accounts"></tbody></table></div>
     <p id="metadata-empty" hidden>Sin cuentas confirmadas en el inventario guardado.</p>
+    <section aria-labelledby="metadata-screen-title"><h3 id="metadata-screen-title">Texto de pantalla guardado</h3>
+      <p>Abre la pantalla que necesitas en TikTok, X o Gmail y pulsa &laquo;Leer pantalla actual a texto&raquo;. OCR local, sin guardar imagen. Los candidatos no se asignan como cuentas confirmadas.</p>
+      <p id="metadata-screen-status">Sin lecturas de pantalla guardadas.</p>
+      <pre id="metadata-screen-text" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto"></pre>
+      <ul id="metadata-screen-candidates"></ul>
+      <details><summary>Lecturas de texto anteriores</summary><div id="metadata-screen-history"></div></details>
+    </section>
     <details open><summary>Ficha t&eacute;cnica observada</summary><p id="metadata-facts-date"></p><dl id="metadata-facts"></dl></details>
     <details><summary>Historial de lecturas</summary><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody id="metadata-history"></tbody></table></div></details>
   </section>

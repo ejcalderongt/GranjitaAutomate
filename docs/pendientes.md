@@ -178,3 +178,9 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 - [x] Make saved metadata discoverable from the connection table and display technical facts expanded (2026-12-14).
 
 - [x] Allow metadata reads over current physically verified ADB routes without requiring Panda association; validated on the previously blocked plate (2026-12-14).
+
+## 2026-12-16 - Screen text
+- [x] Local OCR, private text history, explicit own-profile navigation and real X validation from the panel.
+- [ ] Validate TikTok navigation and profile capture on a selected live device.
+- [ ] Refine OCR candidates into additional independently verified fields; registration email remains unknown.
+- [ ] Restore GitHub write permission; source commits are retained locally.

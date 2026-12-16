@@ -28,12 +28,12 @@ class MetadataStore:
         existed = self.path.exists()
         with closing(sqlite3.connect(self.path, timeout=5)) as db:
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version > 1:
+            if version > 2:
                 raise ValueError('unsupported_metadata_schema')
-            if version == 1:
+            if version == 2:
                 return
             if existed:
-                backup = self.path.with_name(self.path.name+'.before-v1-'+uuid4().hex+'.bak')
+                backup = self.path.with_name(self.path.name+'.before-v2-'+uuid4().hex+'.bak')
                 with closing(sqlite3.connect(backup)) as target:
                     db.backup(target)
             with db:
@@ -54,7 +54,12 @@ class MetadataStore:
                     CREATE TABLE IF NOT EXISTS metadata_facts (
                         device_ref TEXT PRIMARY KEY, facts_json TEXT NOT NULL,
                         observed_at TEXT NOT NULL, run_id TEXT NOT NULL);
-                    PRAGMA user_version=1;
+                    CREATE TABLE IF NOT EXISTS metadata_screens (
+                        id TEXT PRIMARY KEY, device_ref TEXT NOT NULL,
+                        observed_at TEXT NOT NULL, run_id TEXT NOT NULL,
+                        observation_json TEXT NOT NULL);
+                    CREATE INDEX IF NOT EXISTS metadata_screens_device ON metadata_screens(device_ref,observed_at);
+                    PRAGMA user_version=2;
                 ''')
 
     def save(self, ref, result):
@@ -68,6 +73,12 @@ class MetadataStore:
                         'facts': result.get('facts')}
             db.execute('INSERT INTO metadata_runs VALUES(?,?,?,?,?,?)',
                        (run_id, ref, stamp, result['status'], 1, json.dumps(snapshot)))
+            if result.get('screen') is not None:
+                screen = result['screen']
+                if not isinstance(screen.get('text'), str) or len(screen['text']) > 20000:
+                    raise ValueError('invalid_screen_text')
+                db.execute('INSERT INTO metadata_screens VALUES(?,?,?,?,?)',
+                    (uuid4().hex, ref, stamp, run_id, json.dumps(screen)))
             if result.get('facts') is not None:
                 db.execute('''INSERT INTO metadata_facts VALUES(?,?,?,?)
                     ON CONFLICT(device_ref) DO UPDATE SET facts_json=excluded.facts_json,
@@ -101,13 +112,15 @@ class MetadataStore:
         if ref:
             valid_ref(ref)
         if not self.path.is_file():
-            return {'accounts': [], 'facts': [], 'runs': []}
+            return {'accounts': [], 'facts': [], 'runs': [], 'screens': []}
         with closing(sqlite3.connect(self.path.as_uri()+'?mode=ro', uri=True, timeout=3)) as db:
             db.row_factory = sqlite3.Row
             where, params = (' WHERE device_ref=?', (ref,)) if ref else ('', ())
             accounts = [dict(r) for r in db.execute('SELECT * FROM metadata_accounts'+where+' ORDER BY device_ref,app,last_seen DESC', params)]
             facts = [dict(r) for r in db.execute('SELECT * FROM metadata_facts'+where, params)]
             runs = [dict(r) for r in db.execute('SELECT * FROM metadata_runs'+where+' ORDER BY read_at DESC LIMIT 200', params)]
+            has_screens = db.execute("SELECT 1 FROM sqlite_master WHERE name='metadata_screens'").fetchone()
+            screens = [dict(r) for r in db.execute('SELECT * FROM metadata_screens'+where+' ORDER BY observed_at DESC LIMIT 20', params)] if has_screens else []
         for row in facts:
             row['facts'] = json.loads(row.pop('facts_json'))
         for row in runs:
@@ -116,4 +129,6 @@ class MetadataStore:
             row['observed_accounts'] = [{'app': a['app'], 'identifier': a['identifier']}
                                         for a in snapshot.get('accounts', [])]
             row['observed_facts'] = snapshot.get('facts')
-        return {'accounts': accounts, 'facts': facts, 'runs': runs}
+        for row in screens:
+            row['observation'] = json.loads(row.pop('observation_json'))
+        return {'accounts': accounts, 'facts': facts, 'runs': runs, 'screens': screens}
