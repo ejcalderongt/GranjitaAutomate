@@ -192,3 +192,10 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 - [ ] Confirm whether the X profile shared by two plates is intentional.
 - [ ] Read the absent device when available and privately back up SQLite and the CSV.
 - [ ] Restore GitHub write permission; local source commits remain preserved.
+
+## 2026-12-16 - Current VPN policy (supersedes full-fleet activation)
+- [x] Keep clients on all 35 available devices and remove SFA configuration from 34 except the preserved pilot.
+- [ ] Wait for the operator to select the other two devices before applying any credentials. Never bulk-import profiles to the fleet.
+- [ ] Check the one absent device when accessible; keep it client-only unless explicitly selected.
+- [ ] Restore provider traffic only under separate operator authorization; no purchase was made.
+- [ ] Privately back up new evidence and restore GitHub write access for source backup.

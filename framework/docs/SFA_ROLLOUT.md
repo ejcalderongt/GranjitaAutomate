@@ -1,5 +1,33 @@
 # SFA rollout to awake devices
 
+## Current policy - supersedes the historical rollout below
+
+Updated and physically verified 2026-12-16: the operator corrected the scope to
+install the SFA client everywhere, but configure credentials only on three
+explicitly selected devices. Only the pilot is selected so far; the other two
+must not be guessed or configured automatically. No fleet-wide credential import.
+
+The reset removed SFA app data/profiles and always-on selection on 34 available
+devices, retained the client, and installed the same verified official client on
+three previously missing devices. Independent checks confirmed 35 clients, one
+active service/always-on selection (the preserved pilot), 34 DNS successes outside
+the pilot, 35 identity rechecks and 34 catalog flags cleared. Pilot configuration
+file hash, settings and service state matched the pre-reset snapshot. One absent
+device remains unverified. No other proxy application's data was cleared.
+
+Private evidence: runs/sfa-reset-verification-2026-12-16.json. The reproducible
+operator-only tool is scripts/reset_sfa_profiles.py; it requires --execute,
+an explicit private inventory and --keep-ref. Protected targets receive no
+commands from the reset worker. It clears only SFA data, removes recognized
+SFA import copies in our namespace, and keeps the APK installed. Physical
+identity is checked before mutation and after completion.
+
+The provider package was exhausted before this reset. The preserved pilot's
+configuration is intact; this does not mean its provider egress is working.
+See NETWORK_DIAGNOSIS_2026_12_16.md for that separate finding.
+
+## Historical deployment
+
 Verified 2026-12-14, America/Guatemala.
 
 ## Authorization and target selection
