@@ -197,7 +197,8 @@ Resolved 2026-12-14: operator authorized the VPN permission and rollout to 32 aw
 - [x] Keep clients on all 35 available devices and remove SFA configuration from 34 except the preserved pilot.
 - [ ] Wait for the operator to select the other two devices before applying any credentials. Never bulk-import profiles to the fleet.
 - [ ] Check the one absent device when accessible; keep it client-only unless explicitly selected.
-- [ ] Restore provider traffic only under separate operator authorization; no purchase was made.
+- [x] Restore pilot traffic with operator authorization and verify ES egress (2026-12-17).
+- [ ] Compare longer data samples to settled provider usage before budgeting a multi-device deployment.
 - [ ] Privately back up new evidence and restore GitHub write access for source backup.
 
 - [ ] Pilot account-settings phone extraction on one selected device; validate TikTok and X routes, masked/full visibility and attribution before fleet rollout. See framework/docs/DEVICE_REPORT.md.

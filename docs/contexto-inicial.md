@@ -252,3 +252,6 @@ Read both apps on 35 of 36 roster devices: 70 device/app results, 93 saved reade
 
 ## 2026-12-16 - Simplified contact reports and repeatable UI exports
 Hidden SHA/build strings and technical similarity groups from UI/PDF/Excel while retaining SQLite/API facts. Observed email, TikTok/X accounts and phones are green; missing phone values have an explicit red legend. Partial values stay labelled partial. Excel adds dedicated phone columns, wrapped contacts and a short Dispositivos sheet. PDF census report reduced from 14 to five pages. Live app generated PDF and two Excel downloads; repeated workbooks had identical data and no new device reads were created. Independent color/hash/style/content checks passed; 658 hermetic tests passed. Revised private exports: framework/runs/phone-census-simple-report/. No device settings or stored observations changed.
+
+## 2026-12-17 - Pilot egress restored and data budget sampled
+Verified the previous upstream was exhausted, applied a separate residential SOCKS5 package to the single selected pilot and checked Android DNS, HTTPS and ES egress. No other devices were updated. The read-only usage sample covers TikTok feed gestures, X feed gestures and X detail views. Provider billing data was delayed. See framework/docs/SFA_ROLLOUT.md for sample sizes and limitations.

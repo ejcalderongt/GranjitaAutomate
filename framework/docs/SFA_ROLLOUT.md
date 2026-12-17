@@ -26,6 +26,54 @@ The provider package was exhausted before this reset. The preserved pilot's
 configuration is intact; this does not mean its provider egress is working.
 See NETWORK_DIAGNOSIS_2026_12_16.md for that separate finding.
 
+## Pilot network verification - 2026-12-17 (Guatemala)
+
+A residential order created a separate resource. The previous resource still
+reported ACTIVE with used bandwidth equal to total. The saved pilot account
+matched the exhausted resource. Both Android DNS tests, both default-network
+HTTPS checks and both local SOCKS HTTPS checks failed before the change.
+
+The replacement came with separate provider credentials and HTTP selected.
+After switching that resource to SOCKS5, the existing Spain routing template
+and the new authentication pair passed controller HTTPS and two country
+lookups. Only the authorized pilot was updated. ADB server assignment had
+changed, so the stored transport was rechecked against the salted device
+identity. Imported a new local SFA profile, removed its temporary download,
+restarted SFA, and preserved the old profile for rollback. Both Android DNS
+checks and all four HTTPS checks passed afterwards. ipwho.is and ipinfo.io
+reported ES for both observed Android exits. This is a point-in-time check.
+
+For a repeat check, use scripts/diagnose_device_network.py with --skip-java,
+--workers 1, --inventory pointing to the verified single-device private list
+and a fresh --output file. Never use an old fleet inventory to update profiles.
+Private local evidence is under sessions/sfa-analu/. No account identifiers,
+addresses, credentials, screen captures or device files belong in Git.
+
+## Data budget sample
+
+Measure on one verified pilot. Capture monotonic uptime and tun0 byte counters
+from /proc/net/dev immediately before and after each interval. Compare with
+sing-box dashboard totals. On this build the two tunnel directions closely
+mirrored each other. The single RX delta was about 166 MB for a session with
+about 155 MB of SFA payload. Summing both counters would overstate use.
+The provider meter had not refreshed. Treat local numbers as approximations
+including background traffic and prefetch, not billing records.
+
+With an open feed and about six seconds per scroll, 12 TikTok gestures used
+23.42 MB. Nine intervals had both moving imagery and active audio. These
+are possible partial plays. Visual changes cannot prove unique or completed
+videos. A stalled photo sequence and incomplete trials were excluded.
+Two X samples of 12 feed scrolls with UI content changes used 3.45 and
+16.19 MB. Four separate X post detail visits including verified return to
+the feed used 13.81 MB over 43 seconds. No likes or replies were sent.
+These were measurement probes, not acceptance tests of the operator worker.
+
+For each activity divide total sampled MB by measured units. Use decimal GB.
+Subtract an optional reserve from the package before dividing by the average
+cost. A 20% planning reserve is illustrative. For mixed use weight scroll
+costs by gesture share and add the per-visit cost times expected X visits.
+Private interactive report: runs/rendimiento-5gb-20261217/proyeccion.html.
+
 ## Historical deployment
 
 Verified 2026-12-14, America/Guatemala.
